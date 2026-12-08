@@ -522,7 +522,7 @@ function roleView(R){
  const ov=Object.keys(st.ov),w=warnsOf(R);
  return `<h2>${esc(R.t)} · ${esc(R.who)}</h2>
  <div class="bar"><span class="pill ${st.final?'fin':''}">${st.final?'Final · '+esc(st.finalBy||'')+' · '+esc(when(st.finalAt)):'Draft'}</span><span class="status">${esc(m.data.file)} · ${r?'last edit '+esc(r.by||'?')+', '+esc(when(r.at)):'no edit yet: values are the Excel file'}</span>
- <button class="ghost small" id="xexp">Export to Excel</button>${st.final?'':`<label class="btn small" style="background:transparent;color:var(--acc);border:1px solid var(--acc);display:inline-flex;align-items:center;min-height:32px;padding:4px 10px;font-size:13px;cursor:pointer">Import from Excel<input type="file" id="ximp" accept=".xlsx" hidden></label>`}
+ <button class="ghost small" id="xexp">Export to Excel</button>
  ${st.final?`<button class="ghost" id="unlock">Reopen for edits</button>`:`<button id="final" ${w.length?'title="Resolve or confirm the flagged values first"':''}>Mark as final</button>`}</div>${impPanel(R)}
  <div class="sheets">${names.map(n=>`<button data-sheet="${esc(n)}" class="${n===sh?'on':''} ${hid.has(n)?'hid':''}">${esc(n)}${m.nIn[n]?` <span class="cnt">✎ ${m.nIn[n]}</span>`:''}</button>`).join('')}</div>
  ${!m.nIn[sh]?`<p class="hint2">This sheet is results only (formulas). To change numbers, open a sheet marked ✎: ${names.filter(n=>m.nIn[n]&&!hid.has(n)).slice(0,6).map(n=>`<button class="small ghost" data-sheet="${esc(n)}">${esc(n)}</button>`).join(' ')}</p>`:''}
