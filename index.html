@@ -99,6 +99,7 @@ textarea{width:100%;min-height:140px;font:15px/1.5 Inter,sans-serif;padding:10px
 .lg{display:flex;gap:14px;font-size:13px;color:#9c9c9c;margin:2px 0 4px}.lg span::before{content:'';display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px;background:var(--c)}
 .scn{background:#191919;border-radius:12px;padding:14px 16px;margin-top:12px}.scn input{font:16px Inter,sans-serif;padding:9px 12px;border-radius:8px;border:1px solid #474747;background:#0b0b0b;color:#efefef;min-width:220px}
 .scn table{width:100%;border-collapse:collapse;margin-top:10px;font-size:15px}.scn td,.scn th{padding:7px 8px;border-bottom:1px solid #303030;text-align:right;color:#efefef}.scn td:first-child,.scn th:first-child{text-align:left}.scn th{color:#9c9c9c;font-weight:600}
+.scn td input{font:14px Inter,sans-serif;padding:5px 8px;min-width:0}
 .scn td.best{color:#53c556;font-weight:700}.scn td.worst{color:#eb6263}
 .dk .bd{display:inline-block;width:22px;height:22px;border-radius:50%}.dk .bd.g{background:#2ecc71}.dk .bd.a{background:#f5b324}.dk .bd.r{background:#ff4d4d}
 .dk .big{display:flex;gap:26px;flex-wrap:wrap;font:700 30px Inter,sans-serif;margin:6px 0 4px}.dk .big span{display:flex;align-items:center;gap:10px}
@@ -265,7 +266,7 @@ function computeImpacts(){const now=KPIS.map(kpiVal),res={};
 const split=k=>{const i=k.lastIndexOf('!');const [r,c]=k.slice(i+1).split(',').map(Number);return {s:k.slice(0,i),r,c}};
 const a1=k=>{const p=split(k);return p.s+'!'+E.n2col(p.c)+(p.r+1)};
 const orig=(m,k)=>{const p=split(k);const row=m.data.sheets[p.s][p.r];return row?row[p.c]:null};
-function roleState(id){const v=pend[id]||S.roles[id]?.v||{};return {ov:id===excl?{}:(v.ov||{}),final:!!v.final,finalBy:v.finalBy,finalAt:v.finalAt,notes:v.notes||'',buf:v.buf}}
+function roleState(id){const v=pend[id]||S.roles[id]?.v||{};return {ov:id===excl?{}:(v.ov||{}),final:!!v.final,finalBy:v.finalBy,finalAt:v.finalAt,notes:v.notes||'',buf:v.buf,obl:v.obl}}
 function applyRole(R){
  const m=M[R.model];if(!m)return;const ov=roleState(R.id).ov,hf=m.hf;
  hf.batch(()=>{for(const k in m.applied)if(!(k in ov)){const p=split(k);hf.setCellContents({sheet:hf.getSheetId(p.s),row:p.r,col:p.c},[[orig(m,k)]]);delete m.applied[k]}
@@ -343,12 +344,18 @@ const nf=x=>Math.round(x).toLocaleString('en-US'),kf=x=>(x<0?'−':'')+'$'+(Math
 const CASH_COLS=['C','D','E','F','G','H','I','J','K'],PAY_ROWS=[...Array(24).keys()].map(i=>i+11).concat([40,41,42,49,50,51]);
 function cashBuf(){const b=roleState('ceo').buf;return typeof b==='number'?b:0.10}
 function payments(){return CASH_COLS.map(c=>{let t=0;for(const r of PAY_ROWS){const v=cv('finance','Flujo_caja!'+c+r);if(num(v)&&v<0)t-=v}return t})}
-function cashFloor(){const pay=payments(),b=cashBuf();return pay.map((x,i)=>(1+b)*(i<pay.length-1?pay[i+1]:pay[0]))}
+// Priority obligations ahead (verified on the ExSim site 6 Dec; M4 amount estimated). Editable, shared with the team.
+const OBL_DEF=[{p:9,l:'Replace M4 machines (1:1)',a:82000},{p:10,l:'Mortgage repayment',a:240000},{p:11,l:'Replace M1/M2 machines',a:323000},{p:12,l:'Mortgage repayment (10k + 120k)',a:130000}];
+function oblList(){const o=roleState('ceo').obl;return Array.isArray(o)?o:OBL_DEF}
+function curP(){const v=cv('finance','Dec_EXSIM!B5');return num(v)?v:7}
+// reserve to hold at the end of this period: each obligation saved evenly over the periods before it falls due, + buffer
+function reserveNeed(){const P=curP(),b=cashBuf();return oblList().filter(o=>o.p>P&&num(o.a)&&o.a>0).map(o=>({...o,n:o.p-P,share:(1+b)*o.a/(o.p-P)}))}
+function cashFloor(){const pay=payments(),b=cashBuf();const res=reserveNeed().reduce((t,o)=>t+o.share,0);return pay.map((x,i)=>(1+b)*(i<pay.length-1?pay[i+1]:pay[0])+(i===pay.length-1?res:0))}
 function svgCash(){const L=['C','D','E','F','G','H','I','J','K'],lab=L.map(c=>cv('finance','Flujo_caja!'+c+'4')||''),v=L.map(c=>cv('finance','Flujo_caja!'+c+'55')),loan=L.map(c=>cv('finance','Flujo_caja!'+c+'56')||0);
  const ok=v.filter(num);if(!ok.length)return '<p class="sub">No cash data.</p>';const flo=cashFloor(),fl=0;const W=560,H=240,l=58,r=14,t=16,b=30,mn=Math.min(0,...ok),mx=Math.max(0,...ok,...flo),pad=(mx-mn)*.12||1,y0=mn-pad,y1=mx+pad;
  const X=i=>l+i*(W-l-r)/(L.length-1),Y=x=>t+(y1-x)*(H-t-b)/(y1-y0);
  let g='';for(let j=0;j<=4;j++){const val=y0+(y1-y0)*j/4;g+=`<line x1="${l}" x2="${W-r}" y1="${Y(val)}" y2="${Y(val)}" stroke="#303030"/><text x="${l-8}" y="${Y(val)+4}" text-anchor="end">${kf(val)}</text>`}
- g+=`<line x1="${l}" x2="${W-r}" y1="${Y(0)}" y2="${Y(0)}" stroke="#dc3c3d" stroke-width="2" stroke-dasharray="5 4"/><text x="${W-r}" y="${Y(0)-6}" text-anchor="end" style="fill:#eb6263">below 0 = emergency loan</text>`;{let d='';flo.forEach((f,i)=>{const x0=i?(X(i-1)+X(i))/2:X(0),x1=i<flo.length-1?(X(i)+X(i+1))/2:X(i);d+=(i?'L':'M')+x0+','+Y(f)+'L'+x1+','+Y(f)});g+=`<path d="${d}" fill="none" stroke="#fbb315" stroke-width="2" stroke-dasharray="3 3"/><text x="${l+4}" y="${t+10}" style="fill:#fbb315">safety floor = next payments + ${Math.round(cashBuf()*100)}%</text>`}
+ g+=`<line x1="${l}" x2="${W-r}" y1="${Y(0)}" y2="${Y(0)}" stroke="#dc3c3d" stroke-width="2" stroke-dasharray="5 4"/><text x="${W-r}" y="${Y(0)-6}" text-anchor="end" style="fill:#eb6263">below 0 = emergency loan</text>`;{let d='';flo.forEach((f,i)=>{const x0=i?(X(i-1)+X(i))/2:X(0),x1=i<flo.length-1?(X(i)+X(i+1))/2:X(i);d+=(i?'L':'M')+x0+','+Y(f)+'L'+x1+','+Y(f)});g+=`<path d="${d}" fill="none" stroke="#fbb315" stroke-width="2" stroke-dasharray="3 3"/><text x="${l+4}" y="${t+10}" style="fill:#fbb315">safety floor = next payments + ${Math.round(cashBuf()*100)}% (F8 adds the reserve for future obligations)</text>`}
  g+=`<polyline points="${v.map((x,i)=>num(x)?X(i)+','+Y(x):'').filter(Boolean).join(' ')}" fill="none" stroke="#338ced" stroke-width="2.5" stroke-linejoin="round"/>`;
  v.forEach((x,i)=>{if(!num(x))return;const bad=x<0||loan[i]>0,low=!bad&&x<flo[i];g+=`<circle cx="${X(i)}" cy="${Y(x)}" r="${bad||low?7:5}" fill="${bad?'#dc3c3d':low?'#fbb315':'#338ced'}" stroke="#191919" stroke-width="2"/><circle cx="${X(i)}" cy="${Y(x)}" r="16" fill="transparent"><title>${esc(String(lab[i]))}: cash $${nf(x)} · floor $${nf(flo[i])}${loan[i]>0?' · emergency loan $'+nf(loan[i]):''}</title></circle><text x="${X(i)}" y="${H-8}" text-anchor="middle">${esc(String(lab[i]))}</text>`});
  let im=0;v.forEach((x,i)=>{if(num(x)&&(!num(v[im])||x<v[im]))im=i});g+=`<text class="vl" x="${X(im)+12}" y="${Y(v[im])+(v[im]<0?20:-10)}" text-anchor="start">low ${kf(v[im])}</text>`;
@@ -362,6 +369,13 @@ function svgPL(){const sales=cv('finance','PyG!C8'),cogs=cv('finance','PyG!C9'),
  const W=560,rh=40,l=160,r=70,H=it.length*rh+6,mx=Math.max(...it.map(x=>Math.abs(x[1]||0)))||1,X=x=>Math.max(2,Math.abs(x||0)*(W-l-r)/mx);
  let g='';it.forEach(([n,v,c],i)=>{const y=4+i*rh,cost=i===1||i===2;g+=`<text x="${l-10}" y="${y+22}" text-anchor="end" ${i>2?'class="vl"':''}>${n}</text><rect x="${l}" y="${y+7}" width="${X(v)}" height="22" rx="4" fill="${c}"><title>${n}: $${nf(v||0)}</title></rect><text class="vl" x="${l+X(v)+8}" y="${y+22}">${cost?'−':''}${kf(v||0)}</text>`});
  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Profit and loss summary">${g}</svg>`}
+function oblPanel(){const R=reserveNeed(),tot=R.reduce((t,o)=>t+o.share,0),P=curP();
+ const L=CASH_COLS.map(c=>cv('finance','Flujo_caja!'+c+'55')),pay=payments(),b=cashBuf(),close=L[L.length-1],need=(1+b)*pay[0]+tot,gap=num(close)?close-need:null;
+ const rows=oblList().map((o,i)=>{const r=R.find(x=>x.p===o.p&&x.l===o.l&&x.a===o.a);return `<tr><td style="text-align:left"><input data-obl="${i}" data-f="p" type="number" value="${o.p}" style="width:60px"></td><td style="text-align:left"><input data-obl="${i}" data-f="l" value="${esc(o.l)}" style="min-width:200px"></td><td><input data-obl="${i}" data-f="a" type="number" step="1000" value="${o.a}" style="width:110px"></td><td>${r?kf(r.share):o.p<=P?'due/paid':'–'}</td><td><button class="small ghost" data-obldel="${i}">✕</button></td></tr>`}).join('');
+ return `<div class="scn"><h4 style="margin:0 0 6px;font:700 17px Inter,sans-serif;color:#efefef">Reserve for priority obligations</h4>
+ <div class="hero" style="margin:4px 0 10px"><div class="hc ${gap==null?'n':gap>=0?'g':'r'}"><div class="k">Cash at end of P${P} vs what we must hold</div><div class="v">${gap==null?'–':kf(gap)}</div><div class="s"><span style="color:#9c9c9c">close ${num(close)?kf(close):'–'} · need ${kf(need)} = next t0 ${kf((1+b)*pay[0])} + reserve ${kf(tot)}</span></div></div></div>
+ <p class="sub">Each obligation is saved evenly over the periods left before it is due, plus the ${Math.round(b*100)}% buffer. A negative number means we would need an emergency loan (or the credit line) to meet them. Edit the list; it is saved for the team.</p>
+ <table><thead><tr><th style="text-align:left">Period</th><th style="text-align:left">Obligation</th><th>Amount ($)</th><th>To set aside this period</th><th></th></tr></thead><tbody>${rows}</tbody></table><button class="small ghost" id="obladd" style="margin-top:8px">+ Add obligation</button></div>`}
 function hero(){const H=[],st=f=>ST[cv('finance',f)]||'n',lbl={g:'On track',a:'Watch',r:'Act now',n:''},ic={g:'✓',a:'!',r:'✕',n:''};
  const card=(k,v,c,note,bar)=>`<div class="hc ${c}"><div class="k">${esc(k)}</div><div class="v">${esc(v)}</div><div class="s">${c!=='n'?`<i>${ic[c]}</i><b>${lbl[c]}</b>`:''}<span style="color:#9c9c9c">${esc(note)}</span></div>${bar||''}</div>`;
  const loan=cv('finance','Panel!B7'),low=cv('finance','Panel!B8');
@@ -398,12 +412,12 @@ function ceoDash(){let cnt={r:0,a:0,g:0};
   let tt=K.t||'';if(K.cmp){const t=cv(K.cmp.m,K.cmp.f);tt+=(typeof t==='number'?' '+fv(t):'')}
   return `<tr><td class="l"><span class="dot ${c}"></span></td><td class="k">${esc(K.l)}</td><td class="v">${esc(fv(v,K.fmt))}</td><td class="t">${esc(tt)}</td><td class="t"><a href="#${K.r}">${esc(R?.t||K.r)}</a></td></tr>`}).join('')}</table>`).join('');
  const fin=ROLES.filter(R=>roleState(R.id).final).length;
- const reds=[];{const L=CASH_COLS.map(c=>cv('finance','Flujo_caja!'+c+'55')),fl=cashFloor(),below=L.map((x,i)=>num(x)&&x<fl[i]?cv('finance','Flujo_caja!'+CASH_COLS[i]+'4'):null).filter(Boolean);if(below.length)reds.push('Cash below the safety floor in '+below.join(', '))}CEOK.forEach(([h,ks])=>ks.forEach(K=>{if(K.st&&ST[cv(K.m,K.st)]==='r')reds.push(K.l+': '+fv(K.calc?K.calc():cv(K.m,K.f),K.fmt))}));
+ const reds=[];{const L=CASH_COLS.map(c=>cv('finance','Flujo_caja!'+c+'55')),fl=cashFloor(),below=L.map((x,i)=>num(x)&&x<fl[i]?cv('finance','Flujo_caja!'+CASH_COLS[i]+'4'):null).filter(Boolean);if(below.length)reds.push('Cash below the safety floor in '+below.join(', '));const tot=reserveNeed().reduce((t,o)=>t+o.share,0),close=L[L.length-1],need=(1+cashBuf())*payments()[0]+tot;if(num(close)&&close<need)reds.push('Emergency-loan risk: end-of-period cash '+kf(close)+' vs '+kf(need)+' needed (next t0 + reserve for machines and loan repayments)')}CEOK.forEach(([h,ks])=>ks.forEach(K=>{if(K.st&&ST[cv(K.m,K.st)]==='r')reds.push(K.l+': '+fv(K.calc?K.calc():cv(K.m,K.f),K.fmt))}));
  return `<div class="dk"><h2>Company health, live</h2>${hero()}
  <div class="charts"><div class="ch"><h4>Cash through the period</h4><p class="sub">Cash before any emergency loan, t0 to fortnight 8. Yellow steps = safety floor: payments due in the next slot + buffer. Yellow dot = below the floor, red dot = the bank steps in.</p><div class="bar" style="margin:4px 0"><label class="sub" for="cbuf">Buffer over next payments</label><input id="cbuf" type="number" min="0" max="100" step="1" value="${Math.round(cashBuf()*100)}" style="width:70px;font:16px Inter,sans-serif;padding:6px 8px;border-radius:8px;border:1px solid #474747;background:#0b0b0b;color:#efefef"><span class="sub">%</span></div>${svgCash()}</div>
  <div class="ch"><h4>Demand vs sales by region</h4><p class="sub">Grey = what the CMO expects, blue = what we actually sell.</p>${svgRegions()}</div>
  <div class="ch"><h4>Where the money goes</h4><p class="sub">This period, CFO model.</p>${svgPL()}</div>
- <div class="ch"><h4>Act now</h4>${reds.length?`<ul class="alerts">${reds.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`:'<p class="sub">Nothing red.</p>'}</div></div>${scenPanel()}
+ <div class="ch"><h4>Act now</h4>${reds.length?`<ul class="alerts">${reds.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`:'<p class="sub">Nothing red.</p>'}</div></div>${oblPanel()}${scenPanel()}
  <details style="margin-top:14px"><summary class="sub" style="cursor:pointer;font-size:16px">All KPIs, with targets</summary>
  <div class="big"><span><span class="bd r"></span>${cnt.r} red</span><span><span class="bd a"></span>${cnt.a} amber</span><span><span class="bd g"></span>${cnt.g} green</span></div>
  <p class="sub">${fin} of ${ROLES.length} models final · priority: cash, margin, stock turns, ESG · last column = who moves it</p>${sec}
@@ -485,7 +499,7 @@ function edit(td){
  el.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();done(true)}else if(e.key==='Escape'){done(false)}});
  el.addEventListener('blur',()=>done(true));if(el.tagName==='SELECT')el.addEventListener('change',()=>done(true))}
 const A1err=(k,e)=>a1(k)+': '+e+'. Not saved.';
-function put(id,patch){const base=roleState(id);pend[id]={ov:base.ov,final:base.final,finalBy:base.finalBy,finalAt:base.finalAt,notes:base.notes,buf:base.buf,...patch};
+function put(id,patch){const base=roleState(id);pend[id]={ov:base.ov,final:base.final,finalBy:base.finalBy,finalAt:base.finalAt,notes:base.notes,buf:base.buf,obl:base.obl,...patch};
  recompute();impacts=null;clearTimeout(timer);timer=setTimeout(()=>save(id),500)}
 async function save(id){
  if(busy){clearTimeout(timer);timer=setTimeout(()=>save(id),400);return}const v=pend[id];if(!v)return;busy=true;setStatus('Saving…');
@@ -511,6 +525,8 @@ view.addEventListener('click',e=>{
  const td=e.target.closest('td[data-k]');if(td&&td.isConnected&&!e.target.closest('input,select')){if(editing){editing=null}edit(td);return}
  if(e.target.id==='scsave'){const n=document.getElementById('scname').value.trim();if(!n){scenMsg='Give the scenario a name first.';render();return}e.target.disabled=true;e.target.textContent='Saving…';scenSave(n);return}
  const sl=e.target.closest('[data-sload]');if(sl){if(!sl.dataset.sure){sl.dataset.sure=1;sl.textContent='Confirm: replace everyone’s inputs';return}sl.disabled=true;sl.textContent='Loading…';scenLoad(+sl.dataset.sload);return}
+ if(e.target.id==='obladd'){put('ceo',{obl:[...oblList(),{p:curP()+2,l:'New obligation',a:0}]});render();return}
+ const od=e.target.closest('[data-obldel]');if(od){const L=oblList().filter((_,i)=>i!==+od.dataset.obldel);put('ceo',{obl:L});render();return}
  const sc=e.target.closest('[data-scmp]');if(sc){const id=+sc.dataset.scmp;if(sc.checked){if(scenSel.size>=3){sc.checked=false;return}scenSel.add(id)}else scenSel.delete(id);render();return}
  if(e.target.id==='impbtn'){e.target.textContent='Computing…';setTimeout(()=>{computeImpacts();render()},30);return}
  const sb=e.target.closest('[data-sheet]');if(sb){sheetOf[cur()]=sb.dataset.sheet;render();return}
@@ -520,7 +536,8 @@ view.addEventListener('click',e=>{
  if(e.target.id==='unlock'){put(cur(),{final:false,finalBy:null,finalAt:null});render()}});
 view.addEventListener('keydown',e=>{const td=e.target.matches&&e.target.matches('td[data-k]')?e.target:null;if(td&&td.isConnected&&(e.key==='Enter'||e.key.length===1)&&!editing){e.preventDefault();edit(td)}});
 view.addEventListener('input',e=>{if(e.target.id==='notes'){put('ceo',{notes:e.target.value})}});
-view.addEventListener('change',e=>{if(e.target.id==='cbuf'){const b=Math.max(0,Math.min(100,+e.target.value||0))/100;put('ceo',{buf:b});render()}});
+view.addEventListener('change',e=>{const ob=e.target.closest('[data-obl]');if(ob){const L=oblList().map(o=>({...o})),i=+ob.dataset.obl,f=ob.dataset.f;L[i][f]=f==='l'?ob.value:(+ob.value||0);put('ceo',{obl:L});render();return}
+ if(e.target.id==='cbuf'){const b=Math.max(0,Math.min(100,+e.target.value||0))/100;put('ceo',{buf:b});render()}});
 addEventListener('hashchange',()=>{const k=location.hash.match(/^#k=([\w-]+)$/);if(k){try{localStorage.setItem('al_code',k[1])}catch(e){}location.replace(location.pathname);return}editing=null;if(!document.getElementById('app').hidden)render()});
 if(code&&me){document.getElementById('gname').value=me;start()}
 }
