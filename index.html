@@ -128,7 +128,21 @@ const LINKS=[
  {id:'L11',from:'proc',to:'cfo',l:'Parts orders',src:'procurement|4. (O) Procurement Output!E3:L32',dst:'finance|Dec_Procurement!D3:K32'},
  {id:'L12',from:'proc',to:'cfo',l:'Pieces orders',src:'procurement|4. (O) Procurement Output!V3:V32',dst:'finance|Dec_Procurement!U3:U32'},
  {id:'L13',from:'cpo',to:'cfo',l:'Salaries by zone',src:'cpo_cso|CPO_Workforce!B28:F28',dst:'finance|Dec_People!B3:B7'},
- {id:'L14',from:'cmo',to:'cfo',l:'Product improvements (features)',src:'marketing|Innovation!C3:C16',dst:'finance|Dec_Innovation!C3:C16'}];
+ {id:'L14',from:'cmo',to:'cfo',l:'Product improvements (features)',src:'marketing|Innovation!C3:C16',dst:'finance|Dec_Innovation!C3:C16'},
+ {id:'L15',from:'coo',to:'cfo',l:'Plant modules (current, buy, sell)',src:'coo|Capacity & Layout!B42:D43',dst:'finance|Dec_Production!B3:D4'},
+ {id:'L16',from:'coo',to:'cfo',l:'Machines per section, Center',src:'coo|Capacity & Layout!F17:F23',dst:'finance|Dec_Production!AG3:AG9'},
+ {id:'L17',from:'coo',to:'cfo',l:'Workers per section, Center',src:'coo|Capacity & Layout!H17:H24',dst:'finance|Dec_Production!AH3:AH10'},
+ {id:'L18',from:'coo',to:'cfo',l:'Machines per section, West',src:'coo|Capacity & Layout!F25:F31',dst:'finance|Dec_Production!AG11:AG17'},
+ {id:'L19',from:'coo',to:'cfo',l:'Workers per section, West',src:'coo|Capacity & Layout!H25:H32',dst:'finance|Dec_Production!AH11:AH18'},
+ {id:'L20',from:'coo',to:'cfo',l:'Production target per section, Center',src:'coo|Production!D4,H4,L4,P4,T4',dst:'finance|Dec_Production!I4:I8'},
+ {id:'L21',from:'coo',to:'cfo',l:'Production target per section, West',src:'coo|Production!D12,H12,L12,P12,T12',dst:'finance|Dec_Production!I9:I13'},
+ ...['E','I','M','Q','U'].flatMap((c,i)=>[
+  {id:'L22'+c,from:'coo',to:'cfo',l:'Overtime by fortnight, Center S'+(i+1),src:`coo|Production!${c}4:${c}11`,dst:`finance|Dec_Production!J${4+i}:Q${4+i}`,map:v=>v===1||v==='1'?'Y':'N'},
+  {id:'L23'+c,from:'coo',to:'cfo',l:'Overtime by fortnight, West S'+(i+1),src:`coo|Production!${c}12:${c}19`,dst:`finance|Dec_Production!J${9+i}:Q${9+i}`,map:v=>v===1||v==='1'?'Y':'N'}]),
+ {id:'L24',from:'cpo',to:'cfo',l:'New solar panels',src:'cpo_cso|CSO_Abatement!B6',dst:'finance|Dec_ESG!B3'},
+ {id:'L25',from:'cpo',to:'cfo',l:'New trees (groups of 80)',src:'cpo_cso|CSO_Abatement!B9',dst:'finance|Dec_ESG!B4'},
+ {id:'L26',from:'cpo',to:'cfo',l:'Green electricity (%)',src:'cpo_cso|CSO_Abatement!B7',dst:'finance|Dec_ESG!B5',map:v=>typeof v==='number'?Math.round(v*1000)/10:v},
+ {id:'L27',from:'cpo',to:'cfo',l:'CO2 credits by commitment',src:'cpo_cso|CSO_Abatement!B10:B11',dst:'finance|Dec_ESG!B6:B8',fn:([q,h])=>{const o=[0,0,0];const i=Math.max(1,Math.min(3,Math.round(+h||1)))-1;o[i]=+q||0;return o}}];
 // Key results read from each model (dir: +1 = higher is better)
 const KPIS=[
  {r:'cfo',m:'finance',f:'Panel!B8',l:'Lowest cash in the period',dir:1,money:1},
@@ -161,9 +175,9 @@ async function loadModel(id){
  const nIn={};for(const k of data.inp){const sh=k.slice(0,k.lastIndexOf('!'));nIn[sh]=(nIn[sh]||0)+1}
  const base={};for(const n of Object.keys(data.sheets)){const sid=hf.getSheetId(n);base[n]=hf.getSheetValues(sid)}
  M[id]={data,hf,inp,pct,dv:data.dv||{},applied:{},nIn,base,linked:{}};return M[id]}
-function cellsOf(spec){const [mid,ref]=spec.split('|');const i=ref.lastIndexOf('!');const sh=ref.slice(0,i),[a,b]=ref.slice(i+1).split(':');
- const A=a.match(/([A-Z]+)(\d+)/),B=(b||a).match(/([A-Z]+)(\d+)/);const out=[];
- for(let r=+A[2]-1;r<=+B[2]-1;r++)for(let c=E.col2n(A[1]);c<=E.col2n(B[1]);c++)out.push(sh+'!'+r+','+c);return {mid,keys:out}}
+function cellsOf(spec){const [mid,ref]=spec.split('|');const i=ref.lastIndexOf('!');const sh=ref.slice(0,i),out=[];
+ for(const part of ref.slice(i+1).split(',')){const [a,b]=part.split(':');const A=a.match(/([A-Z]+)(\d+)/),B=(b||a).match(/([A-Z]+)(\d+)/);
+  for(let r=+A[2]-1;r<=+B[2]-1;r++)for(let c=E.col2n(A[1]);c<=E.col2n(B[1]);c++)out.push(sh+'!'+r+','+c)}return {mid,keys:out}}
 function val(m,k){const p=split(k);const v=m.hf.getCellValue({sheet:m.hf.getSheetId(p.s),row:p.r,col:p.c});return v&&typeof v==='object'&&v.type?null:(v===''?null:v)}
 function applyLinks(){
  const want={};
@@ -171,7 +185,8 @@ function applyLinks(){
   // a source that is still empty or all zero (model not filled yet) does not overwrite the target's own values
   const sv=S_.keys.map(k=>val(sm,k));L.idle=!sv.some(v=>v!==null&&v!==0&&v!=='');if(L.idle&&!L.onlyInputs)continue;
   if(L.kind==='sum'){let t=0;for(const v of sv)if(typeof v==='number')t+=v;(want[D.mid]=want[D.mid]||{})[D.keys[0]]={v:t,L}}
-  else S_.keys.forEach((k,i)=>{const dk=D.keys[i];if(!dk)return;if(L.onlyInputs&&!dm.inp.has(dk))return;const v=val(sm,k);if(L.onlyInputs&&v==null&&orig(sm,k)==null)return;(want[D.mid]=want[D.mid]||{})[dk]={v,L}})
+  else if(L.fn){L.fn(sv).forEach((v,i)=>{if(D.keys[i])(want[D.mid]=want[D.mid]||{})[D.keys[i]]={v,L}})}
+  else S_.keys.forEach((k,i)=>{const dk=D.keys[i];if(!dk)return;if(L.onlyInputs&&!dm.inp.has(dk))return;let v=val(sm,k);if(L.map)v=L.map(v);if(L.onlyInputs&&v==null&&orig(sm,k)==null)return;(want[D.mid]=want[D.mid]||{})[dk]={v,L}})
   // write this link's targets now so that downstream links read fresh values
   const w=want[D.mid]||{},hf=dm.hf;hf.batch(()=>{for(const dk of D.keys){const x=w[dk];if(!x||x.L!==L)continue;if(dm.linked[dk]&&dm.linked[dk].v===x.v)continue;const p=split(dk);hf.setCellContents({sheet:hf.getSheetId(p.s),row:p.r,col:p.c},[[x.v]]);dm.linked[dk]={v:x.v,L}}})}
  for(const mid in M){const m=M[mid],w=want[mid]||{};for(const k in m.linked)if(!w[k]){const p=split(k);m.hf.setCellContents({sheet:m.hf.getSheetId(p.s),row:p.r,col:p.c},[[orig(m,k)]]);delete m.linked[k];delete m.applied[k]}}}
