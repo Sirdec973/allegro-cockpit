@@ -167,7 +167,8 @@ const LINKS=[
  {id:'L38',from:'clo',to:'cpo',l:'Shipments by route and mode (CO2)',src:'logistics|Upload!E3:I30',dst:'cpo_cso|CSO_Emissions!A48:C59',fn:shipRoutes},
  {id:'L39',from:'cmo',to:'cpo',l:'Product improvements active (CO2 per unit)',src:'marketing|Innovation!C3:C16',dst:'cpo_cso|CSO_Emissions!B27:B40'},
  {id:'L40',from:'cpo',to:'cfo',l:'Social benefits (days off, training, health & safety, union reps, hours cut, profit sharing, health insurance)',src:'cpo_cso|CPO_Benefits!B12:B18',dst:'finance|Dec_People!F3:F9',
-  fn:([days,train,hs,ins,union,hours,profit])=>{const pc=v=>typeof v==='number'?Math.round(v*10000)/100:(v||0),n=v=>typeof v==='number'?v:(v||0);return [n(days),pc(train),pc(hs),n(union),n(hours),pc(profit),pc(ins)]}}];
+  fn:([days,train,hs,ins,union,hours,profit])=>{const pc=v=>typeof v==='number'?Math.round(v*10000)/100:(v||0),n=v=>typeof v==='number'?v:(v||0);return [n(days),pc(train),pc(hs),n(union),n(hours),pc(profit),pc(ins)]}},
+ {id:'L41',from:'cpo',to:'cfo',l:'CO2 credit prices by commitment (CFO file had 0)',src:'cpo_cso|Parameters!B126:B128',dst:'finance|Supuestos!C12:C14'}];
 // helpers for links that reshape data
 function otCount(sv){let n=0;for(let r=0;r<8;r++){if([0,4,8,12,16].some(o=>{const v=sv[r*17+o];return v===1||v==='1'}))n++}return [n]}
 function partsUnits(sv){const lab=sv.slice(0,60),q=sv.slice(60),SUP=['Supplier A','Supplier B','Supplier C'],SZ={'Part A':30,'Part B':12},o=[0,0,0,0,0,0];
