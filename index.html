@@ -159,6 +159,7 @@ const LINKS=[
  {id:'L4',from:'cmo',to:'cfo',l:'All marketing decisions',src:'marketing|Scenario 1 Expand!A3:AA100',dst:'finance|Dec_Marketing!A3:AA100',onlyInputs:1},
  {id:'L5',from:'coo',to:'clo',l:'Output per fortnight, Center',src:'coo|Production!W4:W11',dst:'logistics|Inputs!C38:J38'},
  {id:'L6',from:'coo',to:'clo',l:'Output per fortnight, West',src:'coo|Production!W12:W19',dst:'logistics|Inputs!C39:J39'},
+ {id:'L6b',from:'coo',to:'clo',l:'Output per fortnight, North/East/South (COO has no plant there: 0)',src:'coo|Production!W4:W19',dst:'logistics|Inputs!C40:J42',fn:()=>Array(24).fill(0)},
  {id:'L7',from:'coo',to:'proc',l:'Planned output, Center',src:'coo|Production!W4:W11',dst:'procurement|2. (I) Pieces BoM+Planning!B3',kind:'sum'},
  {id:'L8',from:'coo',to:'proc',l:'Planned output, West',src:'coo|Production!W12:W19',dst:'procurement|2. (I) Pieces BoM+Planning!B4',kind:'sum'},
  {id:'L9',from:'clo',to:'cfo',l:'Warehouse modules',src:'logistics|Upload!B3:B7',dst:'finance|Dec_Logistics!B3:B7'},
