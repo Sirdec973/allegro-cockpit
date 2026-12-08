@@ -84,6 +84,9 @@ textarea{width:100%;min-height:140px;font:15px/1.5 Inter,sans-serif;padding:10px
 .tile .k{font-size:13px;color:var(--mute)}.tile .v{font:600 22px Inter,sans-serif;font-variant-numeric:tabular-nums}
 .tile .d{font-size:13px;font-variant-numeric:tabular-nums}.tile .d.up{color:var(--ok)}.tile .d.dn{color:var(--bad)}
 .tile.bad{border-color:var(--bad)}
+.tile.r{border-left:6px solid var(--bad)}.tile.a{border-left:6px solid #d99a1e}.tile.g{border-left:6px solid var(--ok)}.tile.n{border-left:6px solid var(--line)}
+.tile .t{font-size:12px;color:var(--mute)}
+.lights{display:flex;gap:14px;flex-wrap:wrap;margin:4px 0 10px;font-weight:600}.lights span b{font-size:20px}
 ul.alerts{list-style:none;padding:0;margin:6px 0}ul.alerts li{padding:6px 10px;border-left:4px solid var(--bad);background:#fff;margin:4px 0;border-radius:4px}
 ul.alerts li.info{border-color:var(--acc)}ul.alerts li.ok{border-color:var(--ok)}
 table.lk td,table.lk th{padding:4px 8px;font-size:14px;text-align:left;border-bottom:1px solid var(--line)}
@@ -254,12 +257,69 @@ function parseIn(m,k,raw){
  if(typeof o==='number')return {err:'number expected'};
  if(raw.startsWith('='))return {err:'formulas cannot be typed here'};return {v:raw}}
 const roleOf=id=>ROLES.find(r=>r.id===id);
-function cur(){const h=location.hash.slice(1);return ['dash','overview',...ROLES.map(r=>r.id)].includes(h)?h:'dash'}
-function tabs(){const c=cur();document.getElementById('tabs').innerHTML=[`<a href="#dash" class="${c==='dash'?'on':''}">Dashboard</a>`,`<a href="#overview" class="${c==='overview'?'on':''}">Overview</a>`,...ROLES.map(R=>`<a href="#${R.id}" class="${c===R.id?'on':''}">${esc(R.t)} · ${esc(R.who)}<span class="dot ${roleState(R.id).final?'fin':''}"></span></a>`)].join('')}
+function cur(){const h=location.hash.slice(1);return ['ceodash','dash','overview',...ROLES.map(r=>r.id)].includes(h)?h:'ceodash'}
+function tabs(){const c=cur();document.getElementById('tabs').innerHTML=[`<a href="#ceodash" class="${c==='ceodash'?'on':''}">CEO dashboard</a>`,`<a href="#dash" class="${c==='dash'?'on':''}">Team activity</a>`,`<a href="#overview" class="${c==='overview'?'on':''}">Overview</a>`,...ROLES.map(R=>`<a href="#${R.id}" class="${c===R.id?'on':''}">${esc(R.t)} · ${esc(R.who)}<span class="dot ${roleState(R.id).final?'fin':''}"></span></a>`)].join('')}
 function warnsOf(R){const m=M[R.model];if(!m)return [];const ov=roleState(R.id).ov;return Object.keys(ov).map(k=>[k,check(m,k,ov[k])]).filter(x=>x[1])}
 function when(t){return t?new Date(t).toLocaleString('en-GB',{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):''}
 const num=v=>typeof v==='number'&&isFinite(v);
 function fmtK(K,v){if(!num(v))return v==null?'–':String(v);const a=Math.abs(v);if(K.money)return (v<0?'−':'')+'$'+(a>=1e6?(a/1e6).toFixed(2)+'M':a>=1e3?Math.round(a/1e3)+'k':Math.round(a));return Math.round(v).toLocaleString('en-US')}
+// CEO dashboard: company health from the linked models (CFO model = company view)
+const cv=(mid,ref)=>{const m=M[mid];if(!m)return null;try{const v=m.hf.getCellValue(E.addr(m.hf,ref));return v&&v.type?null:v}catch(e){return null}};
+const ST={PELIGRO:'r',VIGILAR:'a',OK:'g'};
+const fv=(v,f)=>{if(v==null||v==='')return '–';if(typeof v!=='number')return String(v);const a=Math.abs(v);
+ if(f==='$')return (v<0?'−':'')+'$'+(a>=1e6?(a/1e6).toFixed(2)+'M':a>=1e3?Math.round(a/1e3)+'k':Math.round(a));
+ if(f==='%')return (v*100).toFixed(1)+'%';if(f==='x')return v.toFixed(2)+'×';if(f==='d')return Math.round(v)+' days';return (a>=1000?Math.round(v):Math.round(v*100)/100).toLocaleString('en-US')};
+const CEOK=[
+ ['Cash',[
+  {l:'Emergency loan',m:'finance',f:'Panel!B7',fmt:'$',st:'Panel!C7',t:'Target: 0 (costs 30%)',r:'cfo'},
+  {l:'Lowest cash in the period',m:'finance',f:'Panel!B8',fmt:'$',st:'Panel!C8',t:'Must stay above 0',r:'cfo'},
+  {l:'When cash is lowest',m:'finance',f:'Panel!B9',t:'t0 or fortnight',r:'cfo'},
+  {l:'t0 coverage (opening cash / t0 payments)',m:'finance',f:'Panel!B10',fmt:'x',st:'Panel!C10',t:'Target ≥ 1',r:'cfo'},
+  {l:'Peak use of the credit line',m:'finance',f:'Panel!B11',fmt:'%',st:'Panel!C11',t:'Limit $250k; keep < 100%',r:'cfo'},
+  {l:'Credit line at close',m:'finance',f:'Panel!B12',fmt:'$',t:'Ideal 0 (10% interest)',r:'cfo'},
+  {l:'Liquidity at close',m:'finance',f:'Panel!B13',fmt:'$',st:'Panel!C13',t:'Target ≥ $150k for next t0',r:'cfo'}]],
+ ['Profitability',[
+  {l:'Net sales',m:'finance',f:'Panel!B22',fmt:'$',r:'cmo'},
+  {l:'Gross margin',calc:()=>{const a=cv('finance','PyG!C10'),b=cv('finance','PyG!C8');return b?a/b:null},fmt:'%',r:'coo'},
+  {l:'EBITDA margin',m:'finance',f:'Panel!B23',fmt:'%',st:'Panel!C23',t:'P6: 21.9%; danger < 5%',r:'cfo'},
+  {l:'Net profit',m:'finance',f:'Panel!B24',fmt:'$',st:'Panel!C24',t:'Target > 0',r:'cfo'},
+  {l:'Net margin',calc:()=>{const a=cv('finance','Panel!B24'),b=cv('finance','Panel!B22');return b?a/b:null},fmt:'%',rule:v=>v>=0.06?'g':v>=0?'a':'r',t:'Target ≥ 6%',r:'cfo'},
+  {l:'Financial costs / sales',m:'finance',f:'Panel!B25',fmt:'%',st:'Panel!C25',t:'P6: 3.8%; danger > 6%',r:'cfo'}]],
+ ['Operations and stock',[
+  {l:'Units sold',m:'finance',f:'PyG!C5',r:'cmo'},
+  {l:'Lost sales (units)',m:'finance',f:'Panel!B15',st:'Panel!C15',t:'Target 0 (lost demand cuts next share)',r:'coo'},
+  {l:'Units thrown away (warehouse full)',m:'finance',f:'Panel!B16',st:'Panel!C16',t:'Target 0',r:'clo'},
+  {l:'Parts short in a fortnight?',m:'finance',f:'Panel!B17',st:'Panel!C17',t:'Must be OK',r:'proc'},
+  {l:'Production plan feasible?',m:'finance',f:'Panel!B18',st:'Panel!C18',t:'Must be OK',r:'coo'},
+  {l:'Plant modules missing',m:'finance',f:'Panel!B20',st:'Panel!C20',t:'Target 0',r:'coo'},
+  {l:'Section 5 output, COO model (units)',m:'coo',f:'Dashboard!D5',r:'coo'},
+  {l:'Bottleneck, Center (CPO model)',m:'cpo_cso',f:'Dashboard!B14',r:'cpo'},
+  {l:'Cash cycle',m:'finance',f:'Panel!B29',fmt:'d',t:'Lower is better (stock turns)',r:'cfo'},
+  {l:'Operating working capital',m:'finance',f:'Panel!B28',fmt:'$',t:'Customers + stock − suppliers',r:'cfo'}]],
+ ['Solvency (what the bank sees)',[
+  {l:'Net debt / annual EBITDA',m:'finance',f:'Panel!B26',fmt:'x',st:'Panel!C26',t:'Danger > 3×',r:'cfo'},
+  {l:'Interest cover (EBITDA / interest)',m:'finance',f:'Panel!B27',fmt:'x',st:'Panel!C27',t:'Danger < 2×',r:'cfo'},
+  {l:'Balance sheet balances',m:'finance',f:'Panel!B30',fmt:'$',st:'Panel!C30',t:'Must be 0',r:'cfo'}]],
+ ['People and ESG',[
+  {l:'Salaries above the legal minimum?',m:'finance',f:'Panel!B19',st:'Panel!C19',t:'Below = strike',r:'cpo'},
+  {l:'Total people cost',m:'cpo_cso',f:'Dashboard!B11',fmt:'$',r:'cpo'},
+  {l:'People cost per unit',m:'cpo_cso',f:'Dashboard!B12',fmt:'$',r:'cpo'},
+  {l:'Net CO2 (kg)',m:'cpo_cso',f:'Dashboard!E8',r:'cpo'},
+  {l:'CO2 intensity (kg/unit)',m:'cpo_cso',f:'Dashboard!E9',cmp:{m:'cpo_cso',f:'Dashboard!E10'},t:'vs Board target',r:'cpo'},
+  {l:'ESG status vs target',m:'cpo_cso',f:'Dashboard!E11',r:'cpo'}]]];
+function ceoDash(){let cnt={r:0,a:0,g:0};
+ const sec=CEOK.map(([h,ks])=>`<h3>${esc(h)}</h3><div class="tiles">${ks.map(K=>{
+  const v=K.calc?K.calc():cv(K.m,K.f);let c='n';
+  if(K.st){const s=cv(K.m,K.st);c=ST[s]||'n'}else if(K.rule&&typeof v==='number')c=K.rule(v);
+  else if(K.cmp&&typeof v==='number'){const t=cv(K.cmp.m,K.cmp.f);if(typeof t==='number'&&t>0)c=v<=t?'g':v<=t*1.1?'a':'r'}
+  else if(typeof v==='string'&&/ABOVE|PELIGRO|DANGER/i.test(v))c='r';else if(typeof v==='string'&&/^(✓|OK|ON TRACK|MET|BELOW)/i.test(v))c='g';
+  if(c!=='n')cnt[c]++;const R=roleOf(K.r);
+  let tt=K.t||'';if(K.cmp){const t=cv(K.cmp.m,K.cmp.f);tt+=(typeof t==='number'?' '+fv(t):'')}
+  return `<div class="tile ${c}"><div class="k">${esc(K.l)}</div><div class="v">${esc(fv(v,K.fmt))}</div><div class="t">${esc(tt)}${tt?' · ':''}lever: <a href="#${K.r}">${esc(R?.t||K.r)}</a></div></div>`}).join('')}</div>`).join('');
+ const fin=ROLES.filter(R=>roleState(R.id).final).length;
+ return `<h2>Company health, live</h2><p class="sub">Computed from the linked team models (the CFO model gives the company view). Order of priority: cash, margin, stock turns, ESG. Green, amber and red follow each model's own thresholds.</p>
+ <div class="lights"><span style="color:var(--bad)"><b>${cnt.r}</b> red</span><span style="color:#b07a10"><b>${cnt.a}</b> amber</span><span style="color:var(--ok)"><b>${cnt.g}</b> green</span><span class="sub">${fin} of ${ROLES.length} models final</span></div>${sec}
+ <p class="sub">Market share is not in any team model yet: it comes from the ExSim market test (9 Dec).</p>`}
 function dashboard(){
  const vals=KPIS.map(kpiVal),base=KPIS.map(kpiBase);
  const tiles=KPIS.map((K,i)=>{const v=vals[i],b=base[i],R=roleOf(K.r);let d='';if(num(v)&&num(b)&&Math.abs(v-b)>1e-6){const g=(v-b)*K.dir>0;d=`<div class="d ${g?'up':'dn'}">${v>b?'▲':'▼'} ${fmtK(K,Math.abs(v-b)).replace('−','')} vs file</div>`}else d='<div class="d sub">same as file</div>';
@@ -323,7 +383,7 @@ function roleView(R){
  <div class="box"><h3 style="margin-top:0">Links</h3><ul>${LINKS.filter(L=>L.to===R.id||L.from===R.id).map(L=>`<li><span>${L.to===R.id?'From <b>'+esc(roleOf(L.from).t)+'</b>':'To <b>'+esc(roleOf(L.to)?.t||L.to)+'</b>'}: ${esc(L.l)}<span class="sub" style="display:block">${L.idle?'waiting: source still empty':'live'} · ${esc(cellsOf(L.to===R.id?L.dst:L.src).keys.length>1?(L.to===R.id?L.dst:L.src).split('|')[1]:(L.to===R.id?L.dst:L.src).split('|')[1])}</span></span></li>`).join('')||'<li class="sub">No links.</li>'}</ul></div>
  <p class="status" id="st">${st.final?'Locked: reopen to edit.':'Saved automatically after each edit.'}</p></aside></div>`}
 function render(){tabs();const c=cur(),v=document.getElementById('view');if(editing)return;
- v.innerHTML=c==='dash'?dashboard():c==='overview'?overview():roleView(roleOf(c))}
+ v.innerHTML=c==='ceodash'?ceoDash():c==='dash'?dashboard():c==='overview'?overview():roleView(roleOf(c))}
 function setStatus(t,bad){const s=document.getElementById('st');if(s){s.textContent=t;s.className='status'+(bad?' bad':'')}}
 function edit(td){
  const R=roleOf(cur()),m=M[R.model],k=td.dataset.k,st=roleState(R.id);const curV=k in st.ov?st.ov[k]:orig(m,k);
