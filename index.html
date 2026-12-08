@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Allegro · Team cockpit</title>
+<meta name="robots" content="noindex,nofollow">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Spectral:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a newspaper graphics desk for a 7-person management team: status first, then each officer's own model.
+   IDEA: the decision binder passed round before each ExSim run: one tab per officer, a cover page with who is final.
+   PICTURE: the live spreadsheet itself, recomputed in the page; the cover is a status board of six models.
+   COLOUR and TYPE: white, ink #14110f, ultramarine #1d2bd8; inputs pale yellow as in the team's Excel files; red for checks. Spectral + Inter.
+   LAYOUT: sticky tab row, full-width grid with frozen row/column headers, change list beside it on wide screens. */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0d0e18);--ink:light-dark(#14110f,#ecebf3);--mute:light-dark(#5e6170,#9a9db0);--line:light-dark(#e2e3ea,#2a2c3d);--soft:light-dark(#f4f5f9,#161827);--acc:light-dark(#1d2bd8,#8b94ff);--bad:light-dark(#c2261d,#ff7b72);--ok:light-dark(#12805c,#4fd1a1);--inp:light-dark(#fff6d6,#3a3418);--chg:light-dark(#dfe3ff,#262c66)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Spectral,Georgia,serif;font-weight:600;line-height:1.1;text-wrap:balance;margin:0 0 .4em}
+h1{font-size:clamp(28px,4vw,40px)}h2{font-size:26px}h3{font-size:18px;margin-top:1.2em}
+.wrap{max-width:1400px;margin:0 auto;padding:0 max(3vw,14px)}
+header{padding:18px 0 6px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:end}
+.sub{color:var(--mute);font-size:14px}
+nav{position:sticky;top:0;z-index:20;background:var(--bg);border-bottom:1px solid var(--line)}
+nav .wrap{display:flex;gap:4px;overflow-x:auto;padding-top:6px;padding-bottom:6px}
+nav a{flex:none;padding:9px 13px;border-radius:8px;color:var(--ink);text-decoration:none;font-size:15px;white-space:nowrap}
+nav a.on{background:var(--acc);color:#fff}
+nav a .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-left:6px;background:var(--mute)}
+nav a .dot.fin{background:var(--ok)}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+main{padding:16px 0 60px}
+button,.btn{font:600 15px Inter,sans-serif;padding:10px 16px;border-radius:8px;border:0;background:var(--acc);color:#fff;cursor:pointer;min-height:44px}
+button.ghost{background:transparent;color:var(--acc);border:1px solid var(--acc)}
+button.small{min-height:32px;padding:4px 10px;font-size:13px}
+button:disabled{opacity:.45;cursor:default}
+.bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:8px 0 12px}
+.pill{display:inline-block;padding:3px 10px;border-radius:99px;font-size:13px;font-weight:600;background:var(--soft)}
+.pill.fin{background:var(--ok);color:#fff}.pill.warn{background:var(--bad);color:#fff}
+.sheets{display:flex;gap:6px;overflow-x:auto;padding:4px 0 10px}
+.sheets button{flex:none;background:var(--soft);color:var(--ink);font-weight:500;min-height:36px;padding:6px 12px}
+.sheets button.on{background:var(--ink);color:var(--bg)}
+.sheets button.hid{font-style:italic;color:var(--mute)}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:18px}
+@media(max-width:1000px){.layout{grid-template-columns:minmax(0,1fr)}}
+.grid{overflow:auto;max-height:72vh;border:1px solid var(--line);border-radius:8px}
+.grid table{border-collapse:separate;border-spacing:0;font:13px/1.3 Inter,sans-serif}
+.grid th{position:sticky;top:0;background:var(--soft);color:var(--mute);font-weight:500;padding:4px 8px;border-bottom:1px solid var(--line);z-index:2}
+.grid td.rh{position:sticky;left:0;background:var(--soft);color:var(--mute);text-align:right;padding:4px 6px;z-index:1}
+.grid td{padding:4px 8px;border-bottom:1px solid var(--line);border-right:1px solid var(--line);white-space:nowrap;max-width:260px;overflow:hidden;text-overflow:ellipsis}
+.grid td.n{text-align:right;font-variant-numeric:tabular-nums}
+.grid td.in{background:var(--inp);cursor:text}
+.grid td.ch{background:var(--chg);font-weight:600}
+.grid td.wa{box-shadow:inset 0 0 0 2px var(--bad)}
+.grid td.er{color:var(--bad)}
+.grid td input,.grid td select{font:13px Inter,sans-serif;width:110px;padding:2px 4px;border:1px solid var(--acc);border-radius:4px;background:var(--bg);color:var(--ink)}
+aside .box{border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin-bottom:12px}
+aside ul{list-style:none;padding:0;margin:0;font-size:14px}
+aside li{padding:6px 0;border-bottom:1px solid var(--line);display:flex;gap:8px;justify-content:space-between;align-items:center}
+aside li .w{color:var(--bad);font-size:12px;display:block}
+.status{font-size:13px;color:var(--mute)}
+.status.bad{color:var(--bad)}
+table.board{border-collapse:collapse;width:100%;font-size:15px}
+table.board th,table.board td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:left}
+table.board th{color:var(--mute);font-weight:500;font-size:13px}
+.gate{max-width:440px;margin:8vh auto;padding:0 16px}
+.gate label{display:block;margin:14px 0 4px;font-weight:500}
+.gate input{width:100%;font:16px Inter,sans-serif;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+.prog{height:6px;background:var(--soft);border-radius:3px;margin:14px 0}.prog i{display:block;height:100%;background:var(--acc);border-radius:3px;width:0;transition:width .3s}
+@media(prefers-reduced-motion:reduce){.prog i{transition:none}}
+textarea{width:100%;min-height:140px;font:15px/1.5 Inter,sans-serif;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--mute);margin:6px 0}
+.legend span::before{content:"";display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-2px;background:var(--sw)}
+@media(max-width:600px){table.board{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+</style>
+</head>
+<body>
+<div id="gate" class="gate">
+  <h1>Allegro · team cockpit</h1>
+  <p class="sub">One place for every officer's decisions, computed by their own model. Enter the team code and your first name.</p>
+  <form id="gf">
+    <label for="gcode">Team code</label><input id="gcode" autocomplete="off" required>
+    <label for="gname">First name</label><input id="gname" autocomplete="given-name" required maxlength="40">
+    <p id="gerr" class="status bad"></p>
+    <div class="prog" id="gprog" hidden><i></i></div>
+    <button type="submit" id="gbtn">Open</button>
+  </form>
+</div>
+<div id="app" hidden>
+<header class="wrap"><div><h1>Allegro · team cockpit</h1><p class="sub">Each officer edits the yellow cells of their own model; results recompute for everyone. <span id="sync"></span></p></div><div class="sub" id="me"></div></header>
+<nav><div class="wrap" id="tabs"></div></nav>
+<main class="wrap" id="view"></main>
+</div>
+<script src="lib/hyperformula.full.min.js"></script>
+<script src="engine.js"></script>
+<script>
+{
+const URL_='https://wtvnobkjcillsdowpbcp.supabase.co',KEY='sb_publishable_wShcY8st_Ft0aau1OXW6ug_IdXCTZP2';
+const ROLES=[
+ {id:'cfo',who:'Alejandro',t:'CFO',model:'finance',start:'Jugar',dash:'Panel'},
+ {id:'cmo',who:'Katie',t:'CMO',model:'marketing',start:'Scenario 1 Expand',dash:'Scenario 1 Expand'},
+ {id:'coo',who:'Guilherme',t:'COO',model:'coo',start:'Dashboard',dash:'Dashboard'},
+ {id:'proc',who:'Giwon',t:'Procurement & Controller',model:'procurement',start:'4. (O) Procurement Output',dash:'4. (O) Procurement Output'},
+ {id:'clo',who:'Vanessa',t:'CLO',model:'logistics',start:'Decisions',dash:'Summary'},
+ {id:'cpo',who:'Pushpit',t:'CPO & CSO',model:'cpo_cso',start:'Dashboard',dash:'Dashboard'}];
+const E=window.AllegroEngine;
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let code='',me='',S={roles:{},log:[]},M={},busy=false,pend={},timer=null,sheetOf={},editing=null;
+try{code=localStorage.getItem('al_code')||'';me=localStorage.getItem('al_me')||''}catch(e){}
+async function rpc(fn,body){const r=await fetch(URL_+'/rest/v1/rpc/'+fn,{method:'POST',headers:{apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify(body)});const j=await r.json().catch(()=>null);if(!r.ok)throw new Error((j&&j.message)||('HTTP '+r.status));return j}
+async function decrypt(buf){
+ const b=new Uint8Array(buf),salt=b.slice(0,16),iv=b.slice(16,28),ct=b.slice(28);
+ const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(code),'PBKDF2',false,['deriveKey']);
+ const key=await crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:150000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['decrypt']);
+ const gz=await crypto.subtle.decrypt({name:'AES-GCM',iv},key,ct);
+ const txt=await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).text();return JSON.parse(txt)}
+async function loadModel(id){
+ const r=await fetch('models/'+id+'.bin',{cache:'no-cache'});if(!r.ok)throw new Error('model file '+id+' missing');
+ const data=await decrypt(await r.arrayBuffer());
+ const {hf}=E.build(data);
+ const inp=new Set(data.inp),pct=new Set(data.pct);
+ M[id]={data,hf,inp,pct,dv:data.dv||{},applied:{}};return M[id]}
+// key = "Sheet!r,c" (0-based)
+const split=k=>{const i=k.lastIndexOf('!');const [r,c]=k.slice(i+1).split(',').map(Number);return {s:k.slice(0,i),r,c}};
+const a1=k=>{const p=split(k);return p.s+'!'+E.n2col(p.c)+(p.r+1)};
+const orig=(m,k)=>{const p=split(k);const row=m.data.sheets[p.s][p.r];return row?row[p.c]:null};
+function roleState(id){const v=pend[id]||S.roles[id]?.v||{};return {ov:v.ov||{},final:!!v.final,finalBy:v.finalBy,finalAt:v.finalAt,notes:v.notes||''}}
+function applyRole(R){
+ const m=M[R.model];if(!m)return;const ov=roleState(R.id).ov,hf=m.hf;
+ hf.batch(()=>{for(const k in m.applied)if(!(k in ov)){const p=split(k);hf.setCellContents({sheet:hf.getSheetId(p.s),row:p.r,col:p.c},[[orig(m,k)]]);delete m.applied[k]}
+  for(const k in ov){if(m.applied[k]===ov[k])continue;const p=split(k);const sid=hf.getSheetId(p.s);if(sid===undefined)continue;hf.setCellContents({sheet:sid,row:p.r,col:p.c},[[ov[k]]]);m.applied[k]=ov[k]}})}
+function fmt(m,k,v){
+ if(v==null)return '';if(typeof v==='object'&&v.type)return v.value||'#ERR';if(typeof v==='boolean')return v?'TRUE':'FALSE';
+ if(typeof v==='number'){if(m.pct.has(k))return (v*100).toLocaleString('en-US',{maximumFractionDigits:1})+'%';const a=Math.abs(v);
+  if(a>=1000)return v.toLocaleString('en-US',{maximumFractionDigits:0});if(Number.isInteger(v))return String(v);return v.toLocaleString('en-US',{maximumFractionDigits:a<1?3:2})}
+ return String(v)}
+// Typo guard: compare a new value with the model's original
+function check(m,k,v){
+ const o=orig(m,k);if(typeof v!=='number'||typeof o!=='number'||o===0)return '';
+ if(Math.sign(v)!==Math.sign(o)&&v!==0)return 'sign flipped vs model ('+fmt(m,k,o)+')';
+ const r=Math.abs(v/o);if(r>=5||r<=0.2)return '×'+(r>=1?r.toFixed(1):(1/r).toFixed(1)+' smaller')+' vs model ('+fmt(m,k,o)+'): typo?';
+ if(m.pct.has(k)&&Math.abs(o)<=1&&Math.abs(v)>1.5)return 'percentage cell: type 15% or 0.15, not 15';return ''}
+function parseIn(m,k,raw){
+ raw=String(raw).trim();const o=orig(m,k);if(raw==='')return {v:null};
+ if(m.dv[k]){const opt=m.dv[k].find(x=>x.toLowerCase()===raw.toLowerCase());return opt?{v:opt}:{err:'choose one of: '+m.dv[k].join(', ')}}
+ let t=raw.replace(/[\s,$]/g,'');let pc=false;if(t.endsWith('%')){pc=true;t=t.slice(0,-1)}
+ if(/^[-+]?\d*\.?\d+(e[-+]?\d+)?$/i.test(t)){let v=+t;if(pc)v/=100;return {v}}
+ if(typeof o==='number')return {err:'number expected'};
+ if(raw.startsWith('='))return {err:'formulas cannot be typed here'};return {v:raw}}
+const roleOf=id=>ROLES.find(r=>r.id===id);
+function cur(){const h=location.hash.slice(1);return ['overview',...ROLES.map(r=>r.id)].includes(h)?h:'overview'}
+function tabs(){const c=cur();document.getElementById('tabs').innerHTML=[`<a href="#overview" class="${c==='overview'?'on':''}">Overview</a>`,...ROLES.map(R=>`<a href="#${R.id}" class="${c===R.id?'on':''}">${esc(R.t)} · ${esc(R.who)}<span class="dot ${roleState(R.id).final?'fin':''}"></span></a>`)].join('')}
+function warnsOf(R){const m=M[R.model];if(!m)return [];const ov=roleState(R.id).ov;return Object.keys(ov).map(k=>[k,check(m,k,ov[k])]).filter(x=>x[1])}
+function when(t){return t?new Date(t).toLocaleString('en-GB',{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):''}
+function overview(){
+ const fin=ROLES.filter(R=>roleState(R.id).final).length;
+ const rows=ROLES.map(R=>{const st=roleState(R.id),r=S.roles[R.id],w=warnsOf(R).length,n=Object.keys(st.ov).length;
+  return `<tr><td data-l="Officer"><a href="#${R.id}">${esc(R.t)} · ${esc(R.who)}</a></td><td data-l="Model">${esc(M[R.model]?.data.file||'')}</td><td data-l="Changes">${n}</td><td data-l="Checks">${w?`<span class="pill warn">${w} to check</span>`:'0'}</td><td data-l="Status">${st.final?`<span class="pill fin">Final</span> ${esc(st.finalBy||'')}`:'<span class="pill">Draft</span>'}</td><td data-l="Last edit">${r?esc(r.by||'?')+', '+esc(when(r.at)):'never'}</td></tr>`}).join('');
+ const head=fin===ROLES.length?'All six models are final: ready for the ExSim run':`${fin} of ${ROLES.length} models final`;
+ const dash=ROLES.map(R=>`<details><summary><b>${esc(R.t)}</b> · ${esc(R.dash)}</summary>${grid(R,R.dash,true,40)}</details>`).join('');
+ const st=roleState('ceo');
+ return `<h2>${esc(head)}</h2><div class="scroll"><table class="board stack"><thead><tr><th>Officer</th><th>Model</th><th>Changes</th><th>Checks</th><th>Status</th><th>Last edit</th></tr></thead><tbody>${rows}</tbody></table></div>
+ <h3>Key results, live from each model</h3>${dash}
+ <h3>CEO notes and decisions</h3><textarea id="notes" placeholder="Decisions agreed in the team session…">${esc(st.notes)}</textarea><p class="status" id="st">Saved automatically.</p>
+ <h3>Latest edits</h3><ul class="sub">${(S.log||[]).slice(0,10).map(l=>`<li>${esc(l.by||'?')} · ${esc(roleOf(l.role)?.t||l.role)} · ${esc(when(l.at))}</li>`).join('')||'<li>No edits yet.</li>'}</ul>
+ <details><summary class="sub">How it works</summary><p class="sub">Each tab runs the officer's own Excel file in the browser (HyperFormula). Every formula was checked against Excel's own results before publishing. Yellow cells are inputs; blue cells are values changed from the file; a red outline flags a likely typo (sign flip, ×5 jump, percentage typed as a whole number). Models are encrypted with the team code; edits are stored in the team database. The models are not yet linked to each other: a change by the CMO does not flow into the COO model.</p></details>`}
+function grid(R,sheet,ro,maxRows){
+ const m=M[R.model];if(!m)return '<p class="status">Loading model…</p>';const hf=m.hf,sid=hf.getSheetId(sheet);if(sid===undefined)return '';
+ const vals=hf.getSheetValues(sid),st=roleState(R.id),lock=ro||st.final;
+ const nr=Math.min(vals.length,maxRows||400);let nc=0;for(let r=0;r<nr;r++)nc=Math.max(nc,vals[r].length);nc=Math.min(nc,60);
+ let h='<div class="grid"><table><thead><tr><th></th>';for(let c=0;c<nc;c++)h+=`<th>${E.n2col(c)}</th>`;h+='</tr></thead><tbody>';
+ for(let r=0;r<nr;r++){h+=`<tr><td class="rh">${r+1}</td>`;for(let c=0;c<nc;c++){const k=sheet+'!'+r+','+c,v=vals[r][c];const isIn=m.inp.has(k),ch=k in st.ov,w=ch?check(m,k,st.ov[k]):'';
+   const cls=[typeof v==='number'?'n':'',isIn?'in':'',ch?'ch':'',w?'wa':'',v&&v.type?'er':''].filter(Boolean).join(' ');
+   const t=fmt(m,k,v);h+=`<td${cls?` class="${cls}"`:''}${isIn&&!lock?` tabindex="0" data-k="${esc(k)}"`:''} title="${esc(E.n2col(c)+(r+1)+(ch?' · model value: '+fmt(m,k,orig(m,k)):'')+(w?' · '+w:''))}">${esc(t)}</td>`}h+='</tr>'}
+ return h+'</tbody></table></div>'}
+function roleView(R){
+ const m=M[R.model],st=roleState(R.id),r=S.roles[R.id];if(!m)return '<p class="status">Loading model…</p>';
+ const sh=sheetOf[R.id]||R.start,names=Object.keys(m.data.sheets),hid=new Set(m.data.hidden||[]);
+ const ov=Object.keys(st.ov),w=warnsOf(R);
+ return `<h2>${esc(R.t)} · ${esc(R.who)}</h2>
+ <div class="bar"><span class="pill ${st.final?'fin':''}">${st.final?'Final · '+esc(st.finalBy||'')+' · '+esc(when(st.finalAt)):'Draft'}</span><span class="status">${esc(m.data.file)} · ${r?'last edit '+esc(r.by||'?')+', '+esc(when(r.at)):'no edit yet: values are the Excel file'}</span>
+ ${st.final?`<button class="ghost" id="unlock">Reopen for edits</button>`:`<button id="final" ${w.length?'title="Resolve or confirm the flagged values first"':''}>Mark as final</button>`}</div>
+ <div class="sheets">${names.map(n=>`<button data-sheet="${esc(n)}" class="${n===sh?'on':''} ${hid.has(n)?'hid':''}">${esc(n)}</button>`).join('')}</div>
+ <div class="legend"><span style="--sw:var(--inp)">Input (click to edit)</span><span style="--sw:var(--chg)">Changed from the file</span><span style="--sw:var(--bad)">Check: likely typo</span></div>
+ <div class="layout"><div id="gridbox">${grid(R,sh,false)}</div>
+ <aside><div class="box"><h3 style="margin-top:0">Changes (${ov.length})</h3><ul>${ov.map(k=>`<li><span>${esc(a1(k))}<br><b>${esc(fmt(m,k,st.ov[k]))}</b> <span class="sub">was ${esc(fmt(m,k,orig(m,k)))}</span>${check(m,k,st.ov[k])?`<span class="w">${esc(check(m,k,st.ov[k]))}</span>`:''}</span>${st.final?'':`<button class="small ghost" data-revert="${esc(k)}">Undo</button>`}</li>`).join('')||'<li class="sub">None yet: the model shows the Excel file as uploaded.</li>'}</ul></div>
+ <p class="status" id="st">${st.final?'Locked: reopen to edit.':'Saved automatically after each edit.'}</p></aside></div>`}
+function render(){tabs();const c=cur(),v=document.getElementById('view');if(editing)return;
+ v.innerHTML=c==='overview'?overview():roleView(roleOf(c))}
+function setStatus(t,bad){const s=document.getElementById('st');if(s){s.textContent=t;s.className='status'+(bad?' bad':'')}}
+function edit(td){
+ const R=roleOf(cur()),m=M[R.model],k=td.dataset.k,st=roleState(R.id);const curV=k in st.ov?st.ov[k]:orig(m,k);
+ editing=k;let el;
+ if(m.dv[k]){el=document.createElement('select');el.innerHTML=m.dv[k].map(o=>`<option${o===curV?' selected':''}>${esc(o)}</option>`).join('')}
+ else{el=document.createElement('input');el.value=curV==null?'':(m.pct.has(k)&&typeof curV==='number'?(curV*100)+'%':curV);el.inputMode='decimal'}
+ td.textContent='';td.appendChild(el);el.focus();if(el.select)el.select();
+ const done=commit=>{if(editing!==k)return;editing=null;if(commit){const p=parseIn(m,k,el.value);if(p.err){setStatus(A1err(k,p.err),true);render();return}
+   const o=orig(m,k);const ov={...st.ov};if(p.v===o||(p.v===null&&o==null))delete ov[k];else ov[k]=p.v;put(R.id,{ov})}render()};
+ el.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();done(true)}else if(e.key==='Escape'){done(false)}});
+ el.addEventListener('blur',()=>done(true));if(el.tagName==='SELECT')el.addEventListener('change',()=>done(true))}
+const A1err=(k,e)=>a1(k)+': '+e+'. Not saved.';
+function put(id,patch){const base=roleState(id);pend[id]={ov:base.ov,final:base.final,finalBy:base.finalBy,finalAt:base.finalAt,notes:base.notes,...patch};
+ const R=roleOf(id);if(R)applyRole(R);clearTimeout(timer);timer=setTimeout(()=>save(id),500)}
+async function save(id){
+ if(busy){clearTimeout(timer);timer=setTimeout(()=>save(id),400);return}const v=pend[id];if(!v)return;busy=true;setStatus('Saving…');
+ try{const t=await rpc('save_role',{p_code:code,p_role:id,p_v:v,p_by:me});S.roles[id]={v,by:me,at:t};(S.log=S.log||[]).unshift({role:id,by:me,at:t});if(pend[id]===v)delete pend[id];setStatus('Saved '+new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})+'.');tabs()}
+ catch(e){setStatus('Save failed: '+e.message+'. Your edit stays on screen; it will retry.',true);setTimeout(()=>save(id),5000)}busy=false}
+async function pull(){
+ try{const j=await rpc('get_all',{p_code:code});const changed=JSON.stringify(j.roles)!==JSON.stringify(S.roles);S=j;
+  if(changed){ROLES.forEach(applyRole);if(!editing&&!document.activeElement?.matches('textarea'))render()}
+  document.getElementById('sync').textContent='Synced '+new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',second:'2-digit'})+'.'}
+ catch(e){document.getElementById('sync').textContent='Offline ('+e.message+'). Retrying.'}}
+async function start(){
+ const g=document.getElementById('gprog'),bar=g.firstElementChild,err=document.getElementById('gerr');g.hidden=false;err.textContent='';document.getElementById('gbtn').disabled=true;
+ try{S=await rpc('get_all',{p_code:code});bar.style.width='10%';
+  let i=0;for(const R of ROLES){await loadModel(R.model);applyRole(R);bar.style.width=(10+90*++i/ROLES.length)+'%'}
+  try{localStorage.setItem('al_code',code);localStorage.setItem('al_me',me)}catch(e){}
+  document.getElementById('gate').hidden=true;document.getElementById('app').hidden=false;document.getElementById('me').textContent='Signed in as '+me;
+  render();setInterval(()=>{if(!Object.keys(pend).length&&!editing)pull()},10000)}
+ catch(e){err.textContent=/code/i.test(e.message)||e.name==='OperationError'?'Wrong team code.':'Could not open: '+e.message;g.hidden=true;document.getElementById('gbtn').disabled=false}}
+document.getElementById('gf').addEventListener('submit',e=>{e.preventDefault();code=document.getElementById('gcode').value.trim();me=document.getElementById('gname').value.trim();start()});
+const view=document.getElementById('view');
+view.addEventListener('click',e=>{
+ const td=e.target.closest('td[data-k]');if(td&&!editing){edit(td);return}
+ const sb=e.target.closest('[data-sheet]');if(sb){sheetOf[cur()]=sb.dataset.sheet;render();return}
+ const rv=e.target.closest('[data-revert]');if(rv){const id=cur(),ov={...roleState(id).ov};delete ov[rv.dataset.revert];put(id,{ov});render();return}
+ if(e.target.id==='final'){const id=cur(),w=warnsOf(roleOf(id));if(w.length&&!e.target.dataset.sure){e.target.dataset.sure=1;e.target.textContent='Confirm: '+w.length+' flagged value(s) are right';setStatus('Check the red-outlined cells, then confirm.',true);return}
+  put(id,{final:true,finalBy:me,finalAt:new Date().toISOString()});render()}
+ if(e.target.id==='unlock'){put(cur(),{final:false,finalBy:null,finalAt:null});render()}});
+view.addEventListener('keydown',e=>{const td=e.target.closest&&e.target.closest('td[data-k]');if(td&&(e.key==='Enter'||e.key.length===1)&&!editing){e.preventDefault();edit(td)}});
+view.addEventListener('input',e=>{if(e.target.id==='notes'){put('ceo',{notes:e.target.value})}});
+addEventListener('hashchange',()=>{editing=null;render()});
+if(code&&me){document.getElementById('gcode').value=code;document.getElementById('gname').value=me;start()}
+}
+</script>
+</body>
+</html>
