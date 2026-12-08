@@ -77,10 +77,10 @@ textarea{width:100%;min-height:140px;font:15px/1.5 Inter,sans-serif;padding:10px
 <body>
 <div id="gate" class="gate">
   <h1>Allegro · team cockpit</h1>
-  <p class="sub">One place for every officer's decisions, computed by their own model. Enter the team code and your first name.</p>
+  <p class="sub">One place for every officer's decisions, computed by their own model.</p>
   <form id="gf">
-    <label for="gcode">Team code</label><input id="gcode" autocomplete="off" required>
-    <label for="gname">First name</label><input id="gname" autocomplete="given-name" required maxlength="40">
+    <div id="codebox"><label for="gcode">Team code</label><input id="gcode" autocomplete="off"><p class="sub">Open the link shared by Cédric: it carries the code.</p></div>
+    <label for="gname">Who are you?</label><select id="gname" required style="width:100%;font:16px Inter,sans-serif;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)"><option value="">Choose your name</option><option>Cédric</option><option>Alejandro</option><option>Katie</option><option>Guilherme</option><option>Vanessa</option><option>Pushpit</option><option>Giwon</option></select>
     <p id="gerr" class="status bad"></p>
     <div class="prog" id="gprog" hidden><i></i></div>
     <button type="submit" id="gbtn">Open</button>
@@ -107,6 +107,8 @@ const E=window.AllegroEngine;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let code='',me='',S={roles:{},log:[]},M={},busy=false,pend={},timer=null,sheetOf={},editing=null;
 try{code=localStorage.getItem('al_code')||'';me=localStorage.getItem('al_me')||''}catch(e){}
+const hk=location.hash.match(/^#k=([\w-]+)$/);if(hk){code=hk[1];try{localStorage.setItem('al_code',code)}catch(e){}history.replaceState(null,'',location.pathname)}
+if(code)document.getElementById('codebox').hidden=true;
 async function rpc(fn,body){const r=await fetch(URL_+'/rest/v1/rpc/'+fn,{method:'POST',headers:{apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify(body)});const j=await r.json().catch(()=>null);if(!r.ok)throw new Error((j&&j.message)||('HTTP '+r.status));return j}
 async function decrypt(buf){
  const b=new Uint8Array(buf),salt=b.slice(0,16),iv=b.slice(16,28),ct=b.slice(28);
@@ -217,8 +219,8 @@ async function start(){
   try{localStorage.setItem('al_code',code);localStorage.setItem('al_me',me)}catch(e){}
   document.getElementById('gate').hidden=true;document.getElementById('app').hidden=false;document.getElementById('me').textContent='Signed in as '+me;
   render();setInterval(()=>{if(!Object.keys(pend).length&&!editing)pull()},10000)}
- catch(e){err.textContent=/code/i.test(e.message)||e.name==='OperationError'?'Wrong team code.':'Could not open: '+e.message;g.hidden=true;document.getElementById('gbtn').disabled=false}}
-document.getElementById('gf').addEventListener('submit',e=>{e.preventDefault();code=document.getElementById('gcode').value.trim();me=document.getElementById('gname').value.trim();start()});
+ catch(e){if(/code/i.test(e.message)||e.name==='OperationError'){err.textContent='Wrong team code: open the link shared by Cédric.';code='';try{localStorage.removeItem('al_code')}catch(x){}document.getElementById('codebox').hidden=false}else err.textContent='Could not open: '+e.message;g.hidden=true;document.getElementById('gbtn').disabled=false}}
+document.getElementById('gf').addEventListener('submit',e=>{e.preventDefault();code=code||document.getElementById('gcode').value.trim();if(!code){document.getElementById('codebox').hidden=false;document.getElementById('gerr').textContent='Team code missing: use the shared link.';return}me=document.getElementById('gname').value.trim();start()});
 const view=document.getElementById('view');
 view.addEventListener('click',e=>{
  const td=e.target.closest('td[data-k]');if(td&&!editing){edit(td);return}
@@ -230,7 +232,7 @@ view.addEventListener('click',e=>{
 view.addEventListener('keydown',e=>{const td=e.target.closest&&e.target.closest('td[data-k]');if(td&&(e.key==='Enter'||e.key.length===1)&&!editing){e.preventDefault();edit(td)}});
 view.addEventListener('input',e=>{if(e.target.id==='notes'){put('ceo',{notes:e.target.value})}});
 addEventListener('hashchange',()=>{editing=null;render()});
-if(code&&me){document.getElementById('gcode').value=code;document.getElementById('gname').value=me;start()}
+if(code&&me){document.getElementById('gname').value=me;start()}
 }
 </script>
 </body>
