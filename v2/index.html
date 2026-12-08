@@ -258,7 +258,7 @@ function applyLinks(){
   const w=want[D.mid]||{},hf=dm.hf;hf.batch(()=>{for(const dk of D.keys){const x=w[dk];if(!x||x.L!==L)continue;if(dm.linked[dk]&&dm.linked[dk].v===x.v)continue;const p=split(dk);hf.setCellContents({sheet:hf.getSheetId(p.s),row:p.r,col:p.c},[[x.v]]);dm.linked[dk]={v:x.v,L}}})}
  for(const mid in M){const m=M[mid],w=want[mid]||{};const own=ROLES.find(R=>R.model===mid),ov=own?roleState(own.id).ov:{};for(const k in m.linked)if(!w[k]){const p=split(k),u=k in ov;m.hf.setCellContents({sheet:m.hf.getSheetId(p.s),row:p.r,col:p.c},[[u?ov[k]:orig(m,k)]]);delete m.linked[k];if(u)m.applied[k]=ov[k];else delete m.applied[k]}}}
 // two passes: a link can unblock another (e.g. CPO productivity -> COO output -> CLO)
-function recompute(){ROLES.forEach(applyRole);applyLinks();applyLinks();applyX()}
+function recompute(){ROLES.forEach(applyRole);applyLinks();applyLinks();applyX();try{applyPlanLinks()}catch(e){console.warn('plan links',e)}}
 function kpiVal(K){const m=M[K.m];if(!m)return null;let f=K.f,sum=false;if(f.startsWith('sum:')){sum=true;f=f.slice(4)}
  const {keys}=cellsOf(K.m+'|'+f);let t=0;for(const k of keys){const v=val(m,k);if(typeof v==='number')t+=v;else if(!sum)return v}return t}
 function kpiBase(K){const m=M[K.m];if(!m)return null;let f=K.f,sum=false;if(f.startsWith('sum:')){sum=true;f=f.slice(4)}
@@ -781,8 +781,9 @@ function pParse(L,raw){raw=String(raw??'').trim();if(raw==='')return {v:null};if
  const t=raw.replace(/[\s,$]/g,'');if(!/^[-+]?\d*\.?\d+$/.test(t))return {err:'number expected'};const v=+t;if(L.ty==='int'&&!Number.isInteger(v))return {err:'whole number expected'};
  if(L.unit==='0/1'&&v!==0&&v!==1)return {err:'0 or 1'};if(v<0&&!/credit|deposit/.test(L.key))return {err:'must be ≥ 0'};return {v}}
 function pSet(R,L,vals){const x={...(roleState(L.role).x||{})};for(const [j,v] of vals){const k=pk(L,j);if(v==null)delete x[k];else x[k]=v}put(L.role,{x})}
-function planCell(L,j){const k=pk(L,j),x=roleState(L.role).x||{},has=k in x,ef=pEff(L,j),e=fErr[k];
- const tip=(e?'CHECK: '+e+' · ':'')+(has?'Typed value':'Default: '+L.dl+' ('+pfmt(ef)+')');
+function planCell(L,j){const k=pk(L,j),x=roleState(L.role).x||{},has=k in x,ef=pEff(L,j),e=fErr[k],kn=knownOf(L,j);
+ if(kn&&!has)return `<td class="known" title="${esc('Known: '+kn[1])}">🔒 ${esc(pfmt(kn[0]))}</td>`;
+ const tip=(e?'CHECK: '+e+' · ':'')+(has?'Typed value':PLK[k]?'Linked from '+PLK[k]+' ('+pfmt(ef)+'): type to override':'Default: '+L.dl+' ('+pfmt(ef)+')');
  if(L.ty==='enum')return `<td class="${e?'err':''}" title="${esc(tip)}"><select data-pk="${L.key}|${j}"><option value=""${has?'':' selected'}>${esc(pfmt(ef))} (default)</option>${L.opts.map(o=>`<option${has&&x[k]===o?' selected':''}>${esc(o)}</option>`).join('')}</select></td>`;
  return `<td class="${e?'err':''}" title="${esc(tip)}"><input data-pk="${L.key}|${j}" value="${has?esc(x[k]):''}" placeholder="${esc(pfmt(ef))}" inputmode="decimal"${has?'':' class="dflt"'}></td>`}
 function planTable(Ls,kind){if(!Ls.length)return '';const J=kind==='f'?[...Array(8).keys()].map(s=>pPer*8+s):[0,1,2,3,4];
@@ -1137,7 +1138,7 @@ function impHtml(R,P){const vid=vidOf(R),L=IMPT[vid]||[],I=IMP3[vid],idle=LINKS.
  return `<p class="sub">Change caused by your inputs (with − without), in the unit of the officer you feed. Hover a cell for both values. Computed ${esc(when(I.at))}. <button class="small ghost" data-imp3="${vid}">Recompute</button></p>
  <div class="scroll"><table class="lk imp"><thead><tr><th>Officer fed</th><th>Result</th><th>Unit</th>${PERS.map(p=>`<th class="n ${p===P?'selc':''}">P${p}</th>`).join('')}</tr></thead><tbody>
  ${grp.map(to=>{const rr=rows.filter(x=>x.to===to);return rr.map((x,i)=>`<tr>${i?'':`<th rowspan="${rr.length}">${esc(to==='ceo'?'CEO':roleOf(to)?.t||to)}</th>`}<td>${esc(x.T.l)}</td><td class="sub">${esc(x.T.u)}</td>${PERS.map((p,j)=>tdD(x,x.T,j)).join('')}</tr>`).join('')}).join('')}</tbody></table></div>
- <p class="sub">P8-P12 come from the fortnight plan in the CFO model, where officers do not feed each other yet: there, only cash and sales move. Results from the CPO/CSO and COO models exist for P7 only.</p>${wt}`}
+ <p class="sub">P8-P12 come from the CFO fortnight plan, where the P7 links are replayed each period (demand → production → parts and shipments, COO sections → headcount) and stock and cash carry over. Results of the CPO/CSO and COO models exist for P7 only.</p>${wt}`}
 // ======== step 4: results vs model by role, in each role's unit ========
 const zl=z=>z.toLowerCase();
 const RVB=[
@@ -1211,7 +1212,7 @@ details.grp{border:1px solid var(--line);border-radius:10px;background:var(--sur
 .dec td input.typed,.dec td select.typed,.dec td.chgd input,.dec td.chgd select{background:var(--accbg)!important;border-color:color-mix(in srgb,var(--acc) 45%,transparent)!important}
 .dec td input.dflt,.dec td select.dflt{color:var(--mute)!important;font-style:italic}.dec td input.dflt::placeholder{color:var(--mute)}
 .dec td.lnk input,.dec td.lnk select{background:color-mix(in srgb,var(--blue) 14%,var(--inp))!important}.dec td.lnkro{background:color-mix(in srgb,var(--blue) 10%,transparent)!important;color:var(--mute)}
-.dec td.warn{outline:1px solid #d9a441!important}.dec td.err{outline:2px solid var(--bad)!important}.dec td.rep,.dec th.rep{color:var(--mute);font-size:12px;text-align:right}
+.dec td.warn{outline:1px solid #d9a441!important}.dec td.err{outline:2px solid var(--bad)!important}.dec td.known{background:color-mix(in srgb,var(--blue) 16%,transparent)!important;color:var(--ink);font-weight:600;text-align:right;cursor:help}.dec td.rep,.dec th.rep{color:var(--mute);font-size:12px;text-align:right}
 .plan th.ph{background:var(--soft)!important;color:var(--ink)!important}.plan th.stk{background:var(--surf)!important}
 .legend.fix{background:var(--surf)!important;border-color:var(--line)!important}
 .lk td,.lk th{border-color:var(--line)}.imp td.selc,.imp th.selc{background:var(--accbg)}
@@ -1237,6 +1238,38 @@ function roleShellV3(R){if(!M[R.model])return '<p class="status">Loading model�
  const hasDec=SCREENS.some(s=>s.owner===R.id&&(s.v||s.owner)===vidOf(R));
  const bar=`<div class="bar">${sel}<span class="pill ${st.final?'fin':''}">${st.final?'Final · '+esc(st.finalBy||''):'Draft'}</span>${st.final?'<button class="ghost small" id="unlock">Reopen for edits</button>':'<button class="small" id="final">Mark as final</button>'}${hasDec&&P===curP()?`<button class="ghost small" data-xdl="${R.id}">Download ExSim upload file · P${curP()} only</button>`:''}<span class="status" id="st"></span></div>`;
  return DECSTYLE+(sub==='cash'?cashView(R):sub==='model'?roleView(R):sub==='res'?resRole(R):bar+(P===curP()&&hasDec?exImpPanel():'')+themePage(R))}
+
+// ======== P8-P12: the P7 links replayed in every plan period (inside the CFO Plan sheet, which carries stock and cash from one period to the next) ========
+// A plan cell the owner has not typed takes the value of the upstream officer's plan; a typed cell always wins.
+let PLK={};
+// Known P8-P12 amounts (fixed by contracts or machine life): written into the plan, shown locked in a distinct tone, source on hover
+const KNOWN={mach:{1:[82500,'M4 machines replaced 1:1 at the start of P9: 33 × $2,500 (M4 life 8 periods, 6 used at P6). ExSim site, checked 6 Dec.'],3:[323000,'M1/M2 replaced at the start of P11: 10 M1 × $10,600 + 31 M2 × $7,000 (life 10 periods). ExSim site, checked 6 Dec.']},
+ mort_rep:{2:[240000,'Mortgage repayment due in P10 (mortgage of $360k). ExSim Finance page, checked 6 Dec.'],4:[130000,'Mortgage repayments due in P12: $120k (mortgage of $360k) + $10k (mortgage of $140k). ExSim Finance page, checked 6 Dec.']}};
+const knownOf=(L,j)=>KNOWN[L.key]&&KNOWN[L.key][j];
+function applyPlanLinks(){const m=M.finance;if(!m||!PLAN.lines)return;const hf=m.hf,sid=hf.getSheetId('Plan');if(sid===undefined)return;
+ const C=Math.max(8,curP()+1),Lk=k=>PLAN.lines.find(l=>l.key===k),typed=L=>{const x=roleState(L.role).x||{};return j=>pk(L,j) in x};
+ const cell=(L,j)=>({sheet:sid,row:L.r_in-1,col:PLAN.c0-1+j});
+ const tgt=[...['Center','West'].map(z=>'prod_'+z),'parts_A','parts_B','wk_Center','wk_West',...PLAN.lines.filter(l=>l.key.startsWith('ship_')).map(l=>l.key)].map(Lk).filter(Boolean);
+ const js=L=>L.kind==='f'?[...Array(40).keys()].filter(j=>8+Math.floor(j/8)>=C):[0,1,2,3,4].filter(j=>8+j>=C);
+ // 0. back to the sheet defaults where the owner typed nothing
+ hf.batch(()=>{for(const L of tgt){const t=typed(L);for(const j of js(L))if(!t(j))hf.setCellContents(cell(L,j),[[null]])}});
+ hf.batch(()=>{for(const k in KNOWN){const L=Lk(k);if(!L)continue;const t=typed(L);for(const j in KNOWN[k])if(!t(+j)&&8+ +j>=C)hf.setCellContents(cell(L,+j),[[KNOWN[k][j][0]]])}});
+ const base={};for(const L of tgt)base[L.key]=js(L).map(j=>[j,pEff(L,j)]);PLK={};
+ const set=(L,vals,src)=>{const t=typed(L);hf.batch(()=>{for(const [j,v] of vals){if(t(j)||!num(v))continue;hf.setCellContents(cell(L,j),[[Math.max(0,Math.round(v))]]);PLK[pk(L,j)]=src}})};
+ const d7=ZN.map(z=>s8(zf(7,z,'dem'))),D7=s8(d7)||1,dP=P=>ZN.map(z=>planSum('dem_'+z,P)||0);
+ // 1. CMO demand → COO production (P7 output scaled by demand, capped by plant capacity)
+ for(const z of ['Center','West']){const L=Lk('prod_'+z);if(!L)continue;
+  set(L,base[L.key].map(([j,v])=>{const P=8+Math.floor(j/8),r=s8(dP(P))/D7,cap=Math.min(...capOf(P,z).filter(x=>x>0));return [j,Math.min(v*r,isFinite(cap)?cap:v*r)]}),'CMO demand × COO capacity')}
+ // 2. COO production → Procurement parts (1 part A per unit in batches of 30, 0.2 part B in batches of 12)
+ const prod=j=>['Center','West'].reduce((t,z)=>t+(+pEff(Lk('prod_'+z),j)||0),0);
+ if(Lk('parts_A'))set(Lk('parts_A'),base.parts_A.map(([j])=>[j,Math.ceil(prod(j)/30)]),'COO production');
+ if(Lk('parts_B'))set(Lk('parts_B'),base.parts_B.map(([j])=>[j,Math.ceil(prod(j)*.2/12)]),'COO production');
+ // 3. CMO demand + COO production → CLO shipments (P7 pattern scaled by the destination's demand and the origin's output)
+ PLAN.lines.filter(l=>l.key.startsWith('ship_')).forEach(L=>{const [,o,d]=L.key.split('_'),i=ZN.indexOf(d);
+  set(L,base[L.key].map(([j,v])=>{const P=8+Math.floor(j/8),rd=d7[i]?dP(P)[i]/d7[i]:1,p7=s8(zf(7,o,'prod')),ro=p7?(+pEff(Lk('prod_'+o),j)||0)*8/p7:1;return [j,v*Math.min(rd,Math.max(ro,0))]}),'CMO demand and COO output')});
+ // 4. COO workers per section → CPO headcount
+ for(const z of ['Center','West']){const L=Lk('wk_'+z);if(!L)continue;
+  set(L,base[L.key].map(([j])=>{const P=8+j;let t=0;for(let r=3;r<=42;r++)if(dv_(dk('Production',r,'AD'))===z)t+=+pget('coo',P,dk('Production',r,'AH'))||0;return [j,t]}),'COO sections')}}
 
 const subOf={};
 
