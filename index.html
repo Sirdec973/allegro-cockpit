@@ -79,6 +79,14 @@ textarea{width:100%;min-height:140px;font:15px/1.5 Inter,sans-serif;padding:10px
 .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--mute);margin:6px 0}
 .legend span::before{content:"";display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-2px;background:var(--sw)}
 @media(max-width:600px){table.board{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px;margin:8px 0 14px}
+.tile{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:#fff}
+.tile .k{font-size:13px;color:var(--mute)}.tile .v{font:600 22px Inter,sans-serif;font-variant-numeric:tabular-nums}
+.tile .d{font-size:13px;font-variant-numeric:tabular-nums}.tile .d.up{color:var(--ok)}.tile .d.dn{color:var(--bad)}
+.tile.bad{border-color:var(--bad)}
+ul.alerts{list-style:none;padding:0;margin:6px 0}ul.alerts li{padding:6px 10px;border-left:4px solid var(--bad);background:#fff;margin:4px 0;border-radius:4px}
+ul.alerts li.info{border-color:var(--acc)}ul.alerts li.ok{border-color:var(--ok)}
+table.lk td,table.lk th{padding:4px 8px;font-size:14px;text-align:left;border-bottom:1px solid var(--line)}
 </style>
 </head>
 <body>
@@ -153,7 +161,8 @@ const LINKS=[
  {id:'L35',from:'coo',to:'cpo',l:'Units produced, West (CO2)',src:'coo|Production!W12:W19',dst:'cpo_cso|CSO_Emissions!C6',kind:'sum'},
  {id:'L36',from:'coo',to:'cpo',l:'Plant modules built (CO2)',src:'coo|Capacity & Layout!C42:C43',dst:'cpo_cso|CSO_Emissions!B43',kind:'sum'},
  {id:'L37',from:'proc',to:'cpo',l:'Parts A and B bought per supplier, in units (CO2)',src:'procurement|4. (O) Procurement Output!B3:C32,E3:L32',dst:'cpo_cso|CSO_Emissions!B22:D23',fn:partsUnits},
- {id:'L38',from:'clo',to:'cpo',l:'Shipments by route and mode (CO2)',src:'logistics|Upload!E3:I30',dst:'cpo_cso|CSO_Emissions!A48:C59',fn:shipRoutes}];
+ {id:'L38',from:'clo',to:'cpo',l:'Shipments by route and mode (CO2)',src:'logistics|Upload!E3:I30',dst:'cpo_cso|CSO_Emissions!A48:C59',fn:shipRoutes},
+ {id:'L39',from:'cmo',to:'cpo',l:'Product improvements active (CO2 per unit)',src:'marketing|Innovation!C3:C16',dst:'cpo_cso|CSO_Emissions!B27:B40'}];
 // helpers for links that reshape data
 function otCount(sv){let n=0;for(let r=0;r<8;r++){if([0,4,8,12,16].some(o=>{const v=sv[r*17+o];return v===1||v==='1'}))n++}return [n]}
 function partsUnits(sv){const lab=sv.slice(0,60),q=sv.slice(60),SUP=['Supplier A','Supplier B','Supplier C'],SZ={'Part A':30,'Part B':12},o=[0,0,0,0,0,0];
@@ -245,10 +254,37 @@ function parseIn(m,k,raw){
  if(typeof o==='number')return {err:'number expected'};
  if(raw.startsWith('='))return {err:'formulas cannot be typed here'};return {v:raw}}
 const roleOf=id=>ROLES.find(r=>r.id===id);
-function cur(){const h=location.hash.slice(1);return ['overview',...ROLES.map(r=>r.id)].includes(h)?h:'overview'}
-function tabs(){const c=cur();document.getElementById('tabs').innerHTML=[`<a href="#overview" class="${c==='overview'?'on':''}">Overview</a>`,...ROLES.map(R=>`<a href="#${R.id}" class="${c===R.id?'on':''}">${esc(R.t)} · ${esc(R.who)}<span class="dot ${roleState(R.id).final?'fin':''}"></span></a>`)].join('')}
+function cur(){const h=location.hash.slice(1);return ['dash','overview',...ROLES.map(r=>r.id)].includes(h)?h:'dash'}
+function tabs(){const c=cur();document.getElementById('tabs').innerHTML=[`<a href="#dash" class="${c==='dash'?'on':''}">Dashboard</a>`,`<a href="#overview" class="${c==='overview'?'on':''}">Overview</a>`,...ROLES.map(R=>`<a href="#${R.id}" class="${c===R.id?'on':''}">${esc(R.t)} · ${esc(R.who)}<span class="dot ${roleState(R.id).final?'fin':''}"></span></a>`)].join('')}
 function warnsOf(R){const m=M[R.model];if(!m)return [];const ov=roleState(R.id).ov;return Object.keys(ov).map(k=>[k,check(m,k,ov[k])]).filter(x=>x[1])}
 function when(t){return t?new Date(t).toLocaleString('en-GB',{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):''}
+const num=v=>typeof v==='number'&&isFinite(v);
+function fmtK(K,v){if(!num(v))return v==null?'–':String(v);const a=Math.abs(v);if(K.money)return (v<0?'−':'')+'$'+(a>=1e6?(a/1e6).toFixed(2)+'M':a>=1e3?Math.round(a/1e3)+'k':Math.round(a));return Math.round(v).toLocaleString('en-US')}
+function dashboard(){
+ const vals=KPIS.map(kpiVal),base=KPIS.map(kpiBase);
+ const tiles=KPIS.map((K,i)=>{const v=vals[i],b=base[i],R=roleOf(K.r);let d='';if(num(v)&&num(b)&&Math.abs(v-b)>1e-6){const g=(v-b)*K.dir>0;d=`<div class="d ${g?'up':'dn'}">${v>b?'▲':'▼'} ${fmtK(K,Math.abs(v-b)).replace('−','')} vs file</div>`}else d='<div class="d sub">same as file</div>';
+  const bad=(K.dir<0&&num(v)&&v>0&&/loan|Lost|thrown/.test(K.l))||(K.f==='Panel!B8'&&num(v)&&v<0);
+  return `<div class="tile ${bad?'bad':''}"><div class="k">${esc(K.l)} · <a href="#${K.r}">${esc(R?.t||K.r)}</a></div><div class="v">${fmtK(K,v)}</div>${d}</div>`}).join('');
+ const al=[];const kv=f=>vals[KPIS.findIndex(K=>K.f===f)];
+ if(num(kv('Panel!B8'))&&kv('Panel!B8')<0)al.push(['','Cash goes negative during the period (CFO): '+fmtK(KPIS[0],kv('Panel!B8'))]);
+ if(num(kv('Panel!B7'))&&kv('Panel!B7')>0)al.push(['','Emergency loan needed (CFO): '+fmtK(KPIS[1],kv('Panel!B7'))]);
+ KPIS.forEach((K,i)=>{if(/Lost sales|thrown/.test(K.l)&&num(vals[i])&&vals[i]>0)al.push(['',K.l+': '+fmtK(K,vals[i])])});
+ ROLES.forEach(R=>{const w=warnsOf(R).length;if(w)al.push(['',`${R.t} · ${R.who}: ${w} value(s) look like typos`])});
+ const coo=M.coo;if(coo){const pv=['I39','I40'].map(a=>coo.hf.getCellValue(E.addr(coo.hf,'Assumptions!'+a)));if(pv.some(v=>!num(v)||v===0))al.push(['','COO productivity factor (Assumptions I39:I40) is empty: COO output is zero, so links to CLO, Procurement and CSO wait'])}
+ const wait=LINKS.filter(L=>L.idle);if(wait.length)al.push(['info',`${wait.length} of ${LINKS.length} links wait for data (source still empty)`]);
+ const fin=ROLES.filter(R=>roleState(R.id).final).length;al.push([fin===ROLES.length?'ok':'info',`${fin} of ${ROLES.length} models marked final`]);
+ const pairs={};LINKS.forEach(L=>{const k=L.from+'→'+L.to;(pairs[k]=pairs[k]||[]).push(L)});
+ const lk=Object.entries(pairs).map(([k,Ls])=>{const [f,t]=k.split('→'),F=roleOf(f),T=roleOf(t),live=Ls.filter(L=>!L.idle).length;
+  return `<tr><td>${esc(F?.t||f)} → ${esc(T?.t||t)}</td><td>${Ls.map(L=>esc(L.l)).filter((x,i,a)=>a.indexOf(x)===i).slice(0,6).join('; ')}${Ls.length>6?'…':''}</td><td>${live===Ls.length?'<span class="pill fin">live</span>':live?`<span class="pill">${live}/${Ls.length} live</span>`:'<span class="pill">waiting</span>'}</td></tr>`}).join('');
+ const st=ROLES.map(R=>{const s=roleState(R.id),r=S.roles[R.id];return `<li><a href="#${R.id}">${esc(R.t)} · ${esc(R.who)}</a>: ${s.final?'<span class="pill fin">Final</span>':'<span class="pill">Draft</span>'} · ${Object.keys(s.ov).length} change(s)${r?' · last edit '+esc(r.by||'?')+', '+esc(when(r.at)):''}</li>`}).join('');
+ let imp='<p class="sub">Shows how much each officer\'s changes move the key results.</p><button class="small ghost" id="impbtn">Compute impact by officer</button>';
+ if(impacts){const ids=Object.keys(impacts.res);imp=ids.length?`<div class="scroll"><table class="lk"><thead><tr><th>Officer</th>${KPIS.map(K=>`<th>${esc(K.l)}</th>`).join('')}</tr></thead><tbody>${ids.map(id=>`<tr><td>${esc(roleOf(id)?.t||id)}</td>${impacts.res[id].map((d,i)=>`<td style="color:${num(d)&&Math.abs(d)>1e-6?((d*KPIS[i].dir>0)?'var(--ok)':'var(--bad)'):'inherit'}">${num(d)&&Math.abs(d)>1e-6?(d>0?'+':'−')+fmtK(KPIS[i],Math.abs(d)).replace('−',''):'·'}</td>`).join('')}</tr>`).join('')}</tbody></table></div><p class="sub">Computed ${esc(when(impacts.at))}. Each line removes that officer's changes and measures the difference.</p>`:'<p class="sub">No officer has changed anything yet.</p>'}
+ return `<h2>What is happening</h2><div class="tiles">${tiles}</div>
+ <h3>Alerts</h3><ul class="alerts">${al.map(([c,t])=>`<li class="${c}">${esc(t)}</li>`).join('')}</ul>
+ <h3>Impact by officer</h3>${imp}
+ <h3>Officers</h3><ul class="sub">${st}</ul>
+ <h3>Links between models</h3><div class="scroll"><table class="lk"><thead><tr><th>From → to</th><th>What flows</th><th>State</th></tr></thead><tbody>${lk}</tbody></table></div>
+ <h3>Activity</h3><ul class="sub">${(S.log||[]).slice(0,20).map(l=>`<li>${esc(when(l.at))} · ${esc(l.by||'?')} saved ${esc(roleOf(l.role)?.t||l.role)}</li>`).join('')||'<li>No edits yet.</li>'}</ul>`}
 function overview(){
  const fin=ROLES.filter(R=>roleState(R.id).final).length;
  const rows=ROLES.map(R=>{const st=roleState(R.id),r=S.roles[R.id],w=warnsOf(R).length,n=Object.keys(st.ov).length;
@@ -260,7 +296,7 @@ function overview(){
  <h3>Key results, live from each model</h3>${dash}
  <h3>CEO notes and decisions</h3><textarea id="notes" placeholder="Decisions agreed in the team session…">${esc(st.notes)}</textarea><p class="status" id="st">Saved automatically.</p>
  <h3>Latest edits</h3><ul class="sub">${(S.log||[]).slice(0,10).map(l=>`<li>${esc(l.by||'?')} · ${esc(roleOf(l.role)?.t||l.role)} · ${esc(when(l.at))}</li>`).join('')||'<li>No edits yet.</li>'}</ul>
- <details><summary class="sub">How it works</summary><p class="sub">Each tab runs the officer's own Excel file in the browser (HyperFormula). Every formula was checked against Excel's own results before publishing. Yellow cells are inputs; blue cells are values changed from the file; a red outline flags a likely typo (sign flip, ×5 jump, percentage typed as a whole number). Models are encrypted with the team code; edits are stored in the team database. The models are not yet linked to each other: a change by the CMO does not flow into the COO model.</p></details>`}
+ <details><summary class="sub">How it works</summary><p class="sub">Each tab runs the officer's own Excel file in the browser (HyperFormula). Every formula was checked against Excel's own results before publishing. Yellow cells are inputs; blue cells are values changed from the file; a red outline flags a likely typo (sign flip, ×5 jump, percentage typed as a whole number). Models are encrypted with the team code; edits are stored in the team database. Models are linked: purple cells receive values from another officer's model (see the Dashboard for every link).</p></details>`}
 function grid(R,sheet,ro,maxRows){
  const m=M[R.model];if(!m)return '<p class="status">Loading model…</p>';const hf=m.hf,sid=hf.getSheetId(sheet);if(sid===undefined)return '';
  const vals=hf.getSheetValues(sid),st=roleState(R.id),lock=ro||st.final;
@@ -287,7 +323,7 @@ function roleView(R){
  <div class="box"><h3 style="margin-top:0">Links</h3><ul>${LINKS.filter(L=>L.to===R.id||L.from===R.id).map(L=>`<li><span>${L.to===R.id?'From <b>'+esc(roleOf(L.from).t)+'</b>':'To <b>'+esc(roleOf(L.to)?.t||L.to)+'</b>'}: ${esc(L.l)}<span class="sub" style="display:block">${L.idle?'waiting: source still empty':'live'} · ${esc(cellsOf(L.to===R.id?L.dst:L.src).keys.length>1?(L.to===R.id?L.dst:L.src).split('|')[1]:(L.to===R.id?L.dst:L.src).split('|')[1])}</span></span></li>`).join('')||'<li class="sub">No links.</li>'}</ul></div>
  <p class="status" id="st">${st.final?'Locked: reopen to edit.':'Saved automatically after each edit.'}</p></aside></div>`}
 function render(){tabs();const c=cur(),v=document.getElementById('view');if(editing)return;
- v.innerHTML=c==='overview'?overview():roleView(roleOf(c))}
+ v.innerHTML=c==='dash'?dashboard():c==='overview'?overview():roleView(roleOf(c))}
 function setStatus(t,bad){const s=document.getElementById('st');if(s){s.textContent=t;s.className='status'+(bad?' bad':'')}}
 function edit(td){
  const R=roleOf(cur()),m=M[R.model],k=td.dataset.k,st=roleState(R.id);const curV=k in st.ov?st.ov[k]:orig(m,k);
@@ -324,6 +360,7 @@ document.getElementById('gf').addEventListener('submit',e=>{e.preventDefault();c
 const view=document.getElementById('view');
 view.addEventListener('click',e=>{
  const td=e.target.closest('td[data-k]');if(td&&td.isConnected&&!e.target.closest('input,select')){if(editing){editing=null}edit(td);return}
+ if(e.target.id==='impbtn'){e.target.textContent='Computing…';setTimeout(()=>{computeImpacts();render()},30);return}
  const sb=e.target.closest('[data-sheet]');if(sb){sheetOf[cur()]=sb.dataset.sheet;render();return}
  const rv=e.target.closest('[data-revert]');if(rv){const id=cur(),ov={...roleState(id).ov};delete ov[rv.dataset.revert];put(id,{ov});render();return}
  if(e.target.id==='final'){const id=cur(),w=warnsOf(roleOf(id));if(w.length&&!e.target.dataset.sure){e.target.dataset.sure=1;e.target.textContent='Confirm: '+w.length+' flagged value(s) are right';setStatus('Check the red-outlined cells, then confirm.',true);return}
