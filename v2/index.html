@@ -145,9 +145,12 @@ const ROLES=[
  {id:'cfo',who:'Alejandro',t:'CFO',model:'finance',start:'Jugar',dash:'Panel'},
  {id:'cmo',who:'Katie',t:'CMO',model:'marketing',start:'Scenario 1 Expand',dash:'Scenario 1 Expand'},
  {id:'coo',who:'Guilherme',t:'COO',model:'coo',start:'Dashboard',dash:'Dashboard'},
- {id:'proc',who:'Giwon',t:'Procurement & Controller',model:'procurement',start:'4. (O) Procurement Output',dash:'4. (O) Procurement Output'},
+ {id:'proc',who:'Giwon',t:'Procurement',model:'procurement',start:'4. (O) Procurement Output',dash:'4. (O) Procurement Output'},
  {id:'clo',who:'Vanessa',t:'CLO',model:'logistics',start:'Decisions',dash:'Summary'},
- {id:'cpo',who:'Pushpit',t:'CPO & CSO',model:'cpo_cso',start:'Dashboard',dash:'Dashboard'}];
+ {id:'cpo',who:'Pushpit',t:'CPO',model:'cpo_cso',start:'Dashboard',dash:'Dashboard'}];
+// Views that share a model and its saved state with another officer, but open on their own sheet
+const ALIAS={cso:{of:'cpo',t:'CSO',start:'CSO_Emissions',view:'cso'},ctrl:{of:'cfo',t:'Controller',who:'Giwon',start:'Comparar_test',view:'ctrl'}};
+const NAV_ROLES=['cfo','cmo','coo','clo','cpo','cso','proc','ctrl'];
 const E=window.AllegroEngine;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let code='',me='',S={roles:{},log:[]},M={},busy=false,pend={},timer=null,sheetOf={},editing=null,excl=null,impacts=null;
@@ -290,9 +293,9 @@ function parseIn(m,k,raw){
  if(/^[-+]?\d*\.?\d+(e[-+]?\d+)?$/i.test(t)){let v=+t;if(pc)v/=100;return {v}}
  if(typeof o==='number')return {err:'number expected'};
  if(raw.startsWith('='))return {err:'formulas cannot be typed here'};return {v:raw}}
-const roleOf=id=>ROLES.find(r=>r.id===id);
-function cur(){const h=location.hash.slice(1);return ['ceodash','dash','exsim','results','overview',...ROLES.map(r=>r.id)].includes(h)?h:'ceodash'}
-function tabs(){const c=cur();document.getElementById('tabs').innerHTML=[`<a href="#ceodash" class="${c==='ceodash'?'on':''}">CEO dashboard</a>`,`<a href="#dash" class="${c==='dash'?'on':''}">Team activity</a>`,`<a href="#exsim" class="${c==='exsim'?'on':''}">ExSim decisions</a>`,`<a href="#results" class="${c==='results'?'on':''}">Results vs model</a>`,`<a href="#overview" class="${c==='overview'?'on':''}">Overview</a>`,...ROLES.map(R=>`<a href="#${R.id}" class="${c===R.id?'on':''}">${esc(R.t)} · ${esc(R.who)}<span class="dot ${roleState(R.id).final?'fin':''}"></span></a>`)].join('')}
+const roleOf=id=>ALIAS[id]?{...ROLES.find(r=>r.id===ALIAS[id].of),...ALIAS[id]}:ROLES.find(r=>r.id===id);
+function cur(){const h=location.hash.slice(1);return ['ceodash','dash','exsim','results','overview',...NAV_ROLES].includes(h)?h:'results'}
+function tabs(){const c=cur(),a=(id,t)=>`<a href="#${id}" class="${c===id?'on':''}">${t}</a>`,ro=id=>{const R=roleOf(id);return a(id,`${esc(R.t)} · ${esc(R.who)}<span class="dot ${roleState(R.id).final?'fin':''}"></span>`)};document.getElementById('tabs').innerHTML=[a('results','Results vs model'),a('ceodash','CEO dashboard'),...NAV_ROLES.map(ro),a('exsim','ExSim decisions'),a('dash','Team activity'),a('overview','Update')].join('')}
 function warnsOf(R){const m=M[R.model];if(!m)return [];const ov=roleState(R.id).ov;return Object.keys(ov).map(k=>[k,check(m,k,ov[k])]).filter(x=>x[1])}
 function when(t){return t?new Date(t).toLocaleString('en-GB',{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):''}
 const num=v=>typeof v==='number'&&isFinite(v);
@@ -521,7 +524,7 @@ function roleShell(R){let sub=subOf[R.id]||'dec';if(sub==='plan')sub='dec';const
  return DECSTYLE+`<div class="subnav"><button class="small ${sub==='dec'?'on':'ghost'}" data-sub="dec">${pPer<0?'ExSim decisions':'Plan'}</button>${sel}<button class="small ${sub==='model'?'on':'ghost'}" data-sub="model">Model (Excel)</button><button class="small ${sub==='cash'?'on':'ghost'}" data-sub="cash">Cash &amp; balance impact</button></div>`+(sub==='cash'?cashView(R):sub==='model'?roleView(R):pPer>=0?planView(R):`<h2>${esc(R.t)} · ${esc(R.who)} · P7</h2><div class="bar"><span class="pill ${st.final?'fin':''}">${st.final?'Final · '+esc(st.finalBy||''):'Draft'}</span>${st.final?'<button class="ghost" id="unlock">Reopen for edits</button>':'<button id="final">Mark as final</button>'}<span class="status" id="st"></span></div>`+decView(R))}
 function roleView(R){
  const m=M[R.model],st=roleState(R.id),r=S.roles[R.id];if(!m)return '<p class="status">Loading model…</p>';
- const sh=sheetOf[R.id]||R.start,names=Object.keys(m.data.sheets),hid=new Set(m.data.hidden||[]);
+ const sh=sheetOf[cur()]||R.start,names=Object.keys(m.data.sheets),hid=new Set(m.data.hidden||[]);
  const ov=Object.keys(st.ov),w=warnsOf(R);
  return `<h2>${esc(R.t)} · ${esc(R.who)}</h2>
  <div class="bar"><span class="pill ${st.final?'fin':''}">${st.final?'Final · '+esc(st.finalBy||'')+' · '+esc(when(st.finalAt)):'Draft'}</span><span class="status">${esc(m.data.file)} · ${r?'last edit '+esc(r.by||'?')+', '+esc(when(r.at)):'no edit yet: values are the Excel file'}</span>
@@ -603,7 +606,7 @@ const SCREENS=[
  {id:'People',t:'People',owner:'cpo',tables:[
   {t:'Salary per zone',r:[3,7],lab:['A'],cols:[{c:'B',h:'Salary ($)',ty:'num',min:0}],note:'Below the zone minimum = strikes.'},
   {t:'Labour benefits',r:[3,9],lab:['E'],cols:[{c:'F',h:'Amount',ty:'num',min:0}],note:'Benefits reset every period: re-enter them each time.'}]},
- {id:'ESG',t:'ESG',owner:'cpo',tables:[
+ {id:'ESG',t:'ESG',owner:'cpo',v:'cso',tables:[
   {t:'Abatement',r:[3,8],lab:['A'],cols:[{c:'B',h:'Amount',ty:'num',min:0}]}]}];
 // Machines are new rows only from this row on (rows above are the installed base in the template)
 const NEWROW={Production:11,Finance:5};
@@ -801,7 +804,7 @@ function planEvents(){
  view.addEventListener('click',e=>{if(e.detail===0)pBtn(e)})}
 const DECSTYLE=`<style>.dec{border-collapse:collapse;font-size:14px;margin:4px 0 8px}.dec th,.dec td{border:1px solid var(--line);padding:3px 6px;text-align:left;white-space:nowrap}.dec thead th{background:var(--soft);font-weight:600}.dec td input,.dec td select{width:100%;min-width:70px;font:14px Inter,sans-serif;border:0;background:var(--inp);color:var(--ink);padding:4px}.dec td.lnk input,.dec td.lnk select{background:light-dark(#efe3ff,#3a2a5c)}.dec td.lnkro{background:light-dark(#f3eefb,#2a2240);color:var(--mute)}.dec td.warn{outline:2px solid #e0a000}.plan th.stk{position:sticky;left:0;background:var(--bg,#111);z-index:1;min-width:210px}.plan th.ph{text-align:center;background:#1f3864;color:#fff}.plan td input{min-width:64px}.plan td input.dflt::placeholder{color:var(--mute);font-style:italic}.plan td input::placeholder{color:var(--mute)}.plan td.pbtn{white-space:nowrap}.dec td.err{outline:2px solid var(--bad)}.scr{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:14px 0}.scrh{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.scrh h3{margin:0}.chk{color:var(--bad);margin:6px 0}.ok2{color:var(--ok);margin:6px 0;font-size:14px}.scr h4{margin:12px 0 2px;font:600 15px Inter,sans-serif}.impd{margin-top:8px}.subnav{display:flex;gap:6px;margin:6px 0 10px;flex-wrap:wrap}.scroll{overflow-x:auto}table.lk td.n,table.lk th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}table.lk td.up{color:var(--ok)}table.lk td.dn{color:var(--bad)}.legend.fix{position:sticky;top:48px;z-index:15;background:var(--bg);padding:6px 8px;border:1px solid var(--line);border-radius:8px;align-items:center}.legend .lgerr::before{background:transparent!important;outline:2px solid var(--bad);box-shadow:inset 0 0 0 3px #e0a000}.subnav button.on{background:var(--acc);color:#fff}.jump{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}.gap-r{color:var(--bad);font-weight:600}.gap-a{color:#b07800;font-weight:600}.gap-g{color:var(--ok)}.btnlike{cursor:pointer;border:1px solid var(--line);border-radius:8px;padding:8px 12px}</style>`;
 const LEG=`<div class="legend fix" role="note" aria-label="Colour legend"><b>Legend</b><span style="--sw:var(--inp)">To enter: type here</span><span style="--sw:light-dark(#efe3ff,#3a2a5c)">Provided by a model, editable (editing changes that model's input)</span><span style="--sw:light-dark(#f3eefb,#2a2240)">Computed: change it in the source model</span><span class="lgerr">Check failed: red = refused or likely typo, amber = unusual change</span><span class="sub">Hover a cell to see its source model.</span></div>`;
-function decView(R){const scs=SCREENS.filter(s=>s.owner===R.id);
+function decView(R){const scs=SCREENS.filter(s=>s.owner===R.id&&(s.v||s.owner)===(R.view||R.id));if(!scs.length)return `<p class="sub">${esc(R.t)} has no ExSim decision screen. Use the model and the Cash &amp; balance impact views.</p>`;
  return `${LEG}<div class="bar"><button class="ghost small" data-xdl="${R.id}">Download ExSim upload file (${esc(R.t)})</button><span class="sub">Upload it in ExSim from the ${esc(scs.map(s=>s.id).join(' / '))} page, then download it back and check it below.</span></div>${exImpPanel()}${scs.map(s=>screenHtml(s,false)).join('')}`}
 function exsimView(){const fin=SCREENS.filter(s=>roleState(s.owner).final).length;
  return `${DECSTYLE}<h2>ExSim decisions · period ${esc(curP())}</h2><p class="sub">All decision screens in the ExSim order. ${fin}/${SCREENS.length} screens marked final by their owner.</p>
