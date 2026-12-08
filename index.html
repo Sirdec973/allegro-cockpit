@@ -301,7 +301,7 @@ const fv=(v,f)=>{if(v==null||v==='')return '–';if(typeof v!=='number')return S
 const CEOK=[
  ['Cash',[
   {l:'Emergency loan',m:'finance',f:'Panel!B7',fmt:'$',st:'Panel!C7',t:'Target: 0 (costs 30%)',r:'cfo'},
-  {l:'Lowest cash in the period',m:'finance',f:'Panel!B8',fmt:'$',st:'Panel!C8',t:'Must stay above 0',r:'cfo'},
+  {l:'Lowest cash in the period',m:'finance',f:'Panel!B8',fmt:'$',st:'Panel!C8',t:'Amber below the $50k safety floor, red below 0',r:'cfo'},
   {l:'When cash is lowest',m:'finance',f:'Panel!B9',t:'t0 or fortnight',r:'cfo'},
   {l:'t0 coverage (opening cash / t0 payments)',m:'finance',f:'Panel!B10',fmt:'x',st:'Panel!C10',t:'Target ≥ 1',r:'cfo'},
   {l:'Peak use of the credit line',m:'finance',f:'Panel!B11',fmt:'%',st:'Panel!C11',t:'Limit $250k; keep < 100%',r:'cfo'},
@@ -338,12 +338,12 @@ const CEOK=[
   {l:'ESG status vs target',m:'cpo_cso',f:'Dashboard!E11',r:'cpo'}]]];
 const nf=x=>Math.round(x).toLocaleString('en-US'),kf=x=>(x<0?'−':'')+'$'+(Math.abs(x)>=1e3?Math.round(Math.abs(x)/1e3)+'k':Math.round(Math.abs(x)));
 function svgCash(){const L=['C','D','E','F','G','H','I','J','K'],lab=L.map(c=>cv('finance','Flujo_caja!'+c+'4')||''),v=L.map(c=>cv('finance','Flujo_caja!'+c+'55')),loan=L.map(c=>cv('finance','Flujo_caja!'+c+'56')||0);
- const ok=v.filter(num);if(!ok.length)return '<p class="sub">No cash data.</p>';const W=560,H=230,l=58,r=14,t=16,b=30,mn=Math.min(0,...ok),mx=Math.max(0,...ok),pad=(mx-mn)*.12||1,y0=mn-pad,y1=mx+pad;
+ const ok=v.filter(num);if(!ok.length)return '<p class="sub">No cash data.</p>';const fl=cv('finance','Supuestos!C16')||0;const W=560,H=230,l=58,r=14,t=16,b=30,mn=Math.min(0,...ok),mx=Math.max(0,fl,...ok),pad=(mx-mn)*.12||1,y0=mn-pad,y1=mx+pad;
  const X=i=>l+i*(W-l-r)/(L.length-1),Y=x=>t+(y1-x)*(H-t-b)/(y1-y0);
  let g='';for(let j=0;j<=4;j++){const val=y0+(y1-y0)*j/4;g+=`<line x1="${l}" x2="${W-r}" y1="${Y(val)}" y2="${Y(val)}" stroke="#303030"/><text x="${l-8}" y="${Y(val)+4}" text-anchor="end">${kf(val)}</text>`}
- g+=`<line x1="${l}" x2="${W-r}" y1="${Y(0)}" y2="${Y(0)}" stroke="#dc3c3d" stroke-width="2" stroke-dasharray="5 4"/><text x="${W-r}" y="${Y(0)-6}" text-anchor="end" style="fill:#eb6263">below 0 = emergency loan</text>`;
+ g+=`<line x1="${l}" x2="${W-r}" y1="${Y(0)}" y2="${Y(0)}" stroke="#dc3c3d" stroke-width="2" stroke-dasharray="5 4"/><text x="${W-r}" y="${Y(0)-6}" text-anchor="end" style="fill:#eb6263">below 0 = emergency loan</text>`;if(fl>0)g+=`<line x1="${l}" x2="${W-r}" y1="${Y(fl)}" y2="${Y(fl)}" stroke="#fbb315" stroke-width="2" stroke-dasharray="2 4"/><text x="${W-r}" y="${Y(fl)-6}" text-anchor="end" style="fill:#fbb315">safety floor ${kf(fl)}</text>`;
  g+=`<polyline points="${v.map((x,i)=>num(x)?X(i)+','+Y(x):'').filter(Boolean).join(' ')}" fill="none" stroke="#338ced" stroke-width="2.5" stroke-linejoin="round"/>`;
- v.forEach((x,i)=>{if(!num(x))return;const bad=x<0||loan[i]>0;g+=`<circle cx="${X(i)}" cy="${Y(x)}" r="${bad?7:5}" fill="${bad?'#dc3c3d':'#338ced'}" stroke="#191919" stroke-width="2"/><circle cx="${X(i)}" cy="${Y(x)}" r="16" fill="transparent"><title>${esc(String(lab[i]))}: $${nf(x)}${loan[i]>0?' · emergency loan $'+nf(loan[i]):''}</title></circle><text x="${X(i)}" y="${H-8}" text-anchor="middle">${esc(String(lab[i]))}</text>`});
+ v.forEach((x,i)=>{if(!num(x))return;const bad=x<0||loan[i]>0,low=!bad&&x<fl;g+=`<circle cx="${X(i)}" cy="${Y(x)}" r="${bad||low?7:5}" fill="${bad?'#dc3c3d':low?'#fbb315':'#338ced'}" stroke="#191919" stroke-width="2"/><circle cx="${X(i)}" cy="${Y(x)}" r="16" fill="transparent"><title>${esc(String(lab[i]))}: $${nf(x)}${loan[i]>0?' · emergency loan $'+nf(loan[i]):''}</title></circle><text x="${X(i)}" y="${H-8}" text-anchor="middle">${esc(String(lab[i]))}</text>`});
  let im=0;v.forEach((x,i)=>{if(num(x)&&(!num(v[im])||x<v[im]))im=i});g+=`<text class="vl" x="${X(im)+12}" y="${Y(v[im])+(v[im]<0?20:-10)}" text-anchor="start">low ${kf(v[im])}</text>`;
  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Cash before emergency loan by fortnight">${g}</svg>`}
 function svgRegions(){const R=[['Center',42],['West',56],['North',70],['East',84],['South',98]].map(([n,h])=>({n,d:cv('finance','Calc_Ventas!L'+(h+1))||0,s:cv('finance','Calc_Ventas!L'+(h+6))||0,lo:cv('finance','Calc_Ventas!L'+(h+7))||0})).filter(x=>x.d||x.s);
@@ -358,7 +358,7 @@ function svgPL(){const sales=cv('finance','PyG!C8'),cogs=cv('finance','PyG!C9'),
 function hero(){const H=[],st=f=>ST[cv('finance',f)]||'n',lbl={g:'On track',a:'Watch',r:'Act now',n:''},ic={g:'✓',a:'!',r:'✕',n:''};
  const card=(k,v,c,note,bar)=>`<div class="hc ${c}"><div class="k">${esc(k)}</div><div class="v">${esc(v)}</div><div class="s">${c!=='n'?`<i>${ic[c]}</i><b>${lbl[c]}</b>`:''}<span style="color:#9c9c9c">${esc(note)}</span></div>${bar||''}</div>`;
  const loan=cv('finance','Panel!B7'),low=cv('finance','Panel!B8');
- H.push(num(loan)&&loan>0?card('Emergency loan',kf(loan),'r','cash runs out: must be $0'):card('Lowest cash',num(low)?kf(low):'–',st('Panel!C8'),'must stay above $0'));
+ H.push(num(loan)&&loan>0?card('Emergency loan',kf(loan),'r','cash runs out: must be $0'):card('Lowest cash',num(low)?kf(low):'–',st('Panel!C8'),'safety floor '+kf(cv('finance','Supuestos!C16')||0)));
  const np=cv('finance','Panel!B24'),ns=cv('finance','Panel!B22'),nm=num(ns)&&ns?np/ns:null;H.push(card('Net profit',num(np)?kf(np):'–',num(np)?(np>0?'g':'r'):'n','net sales '+(num(ns)?kf(ns):'–')));
  if(num(nm)){const w=Math.max(0,Math.min(1,(nm+0.1)/0.2)),c=nm>=.06?'g':nm>=0?'a':'r',col={g:'#0aac23',a:'#fbb315',r:'#dc3c3d'}[c];H.push(card('Net margin',(nm*100).toFixed(1)+'%',c,'target 6% (white mark)',`<div class="bar"><b style="width:${w*100}%;background:${col}"></b><u style="left:80%"></u></div>`))}
  const lost=cv('finance','Panel!B15');H.push(card('Lost sales',num(lost)?nf(lost)+' units':'–',st('Panel!C15'),'lowers next period share'));
@@ -376,7 +376,7 @@ function ceoDash(){let cnt={r:0,a:0,g:0};
  const fin=ROLES.filter(R=>roleState(R.id).final).length;
  const reds=[];CEOK.forEach(([h,ks])=>ks.forEach(K=>{if(K.st&&ST[cv(K.m,K.st)]==='r')reds.push(K.l+': '+fv(K.calc?K.calc():cv(K.m,K.f),K.fmt))}));
  return `<div class="dk"><h2>Company health, live</h2>${hero()}
- <div class="charts"><div class="ch"><h4>Cash through the period</h4><p class="sub">Cash before any emergency loan, t0 to fortnight 8. Red dot = the bank steps in.</p>${svgCash()}</div>
+ <div class="charts"><div class="ch"><h4>Cash through the period</h4><p class="sub">Cash before any emergency loan, t0 to fortnight 8. Yellow line = team safety floor (CFO model, Supuestos C16). Red dot = the bank steps in.</p>${svgCash()}</div>
  <div class="ch"><h4>Demand vs sales by region</h4><p class="sub">Grey = what the CMO expects, blue = what we actually sell.</p>${svgRegions()}</div>
  <div class="ch"><h4>Where the money goes</h4><p class="sub">This period, CFO model.</p>${svgPL()}</div>
  <div class="ch"><h4>Act now</h4>${reds.length?`<ul class="alerts">${reds.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`:'<p class="sub">Nothing red.</p>'}</div></div>
