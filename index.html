@@ -370,7 +370,7 @@ function hero(){const H=[],st=f=>ST[cv('finance',f)]||'n',lbl={g:'On track',a:'W
 // Scenarios: freeze every officer's inputs + key results; compare; load back
 const SK=[['Lowest cash',()=>cv('finance','Panel!B8'),'$',1],['Emergency loan',()=>cv('finance','Panel!B7'),'$',-1],['Net sales',()=>cv('finance','Panel!B22'),'$',1],['EBITDA margin',()=>cv('finance','Panel!B23'),'%',1],['Net profit',()=>cv('finance','Panel!B24'),'$',1],['Lost sales (units)',()=>cv('finance','Panel!B15'),'',-1],['Liquidity at close',()=>cv('finance','Panel!B13'),'$',1],['CO2 per unit (kg)',()=>cv('cpo_cso','Dashboard!E9'),'',-1]];
 let scen=null,scenSel=new Set(),scenMsg='';
-async function scenList(){try{scen=await rpc('list_scenarios',{p_code:code})||[];scenMsg=''}catch(e){scen=[];scenMsg='Scenarios are not set up in the database yet (run supabase_scenarios.sql once).'}if(cur()==='ceodash'&&!editing)render()}
+async function scenList(){try{const x=await rpc('list_scenarios',{p_code:code});if(!Array.isArray(x))throw new Error('bad');scen=x;scenMsg=''}catch(e){scen=[];scenMsg='Scenarios are not set up in the database yet (run supabase_scenarios.sql once).'}if(cur()==='ceodash'&&!editing)render()}
 function scenNow(){const k={};SK.forEach(([n,f])=>{const v=f();k[n]=num(v)?v:null});return k}
 async function scenSave(name){const roles={};for(const R of [...ROLES,{id:'ceo'}]){const st=roleState(R.id);roles[R.id]={ov:st.ov,final:false,notes:st.notes}}
  try{await rpc('save_scenario',{p_code:code,p_name:name,p_by:me,p_roles:roles,p_kpis:scenNow()});scenMsg='Saved “'+name+'”.';await scenList()}catch(e){scenMsg='Save failed: '+e.message;render()}}
