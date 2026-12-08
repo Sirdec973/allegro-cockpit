@@ -487,13 +487,43 @@ function grid(R,sheet,ro,maxRows){
    const cls=[typeof v==='number'?'n':'',isIn?'in':'',ch?'ch':'',lk?'lk':'',moved?'im':'',w?'wa':'',v&&v.type?'er':''].filter(Boolean).join(' ');
    const t=fmt(m,k,v);h+=`<td${cls?` class="${cls}"`:''}${isIn&&!lock?` tabindex="0" data-k="${esc(k)}"`:''} title="${esc(E.n2col(c)+(r+1)+(lk?' · linked from '+roleOf(lk.L.from).t+': '+lk.L.l:'')+(moved?' · file value: '+fmt(m,k,b0):'')+(ch?' · model value: '+fmt(m,k,orig(m,k)):'')+(w?' · '+w:''))}">${esc(t)}</td>`}h+='</tr>'}
  return h+'</tbody></table></div>'}
+// ---- Excel export / import (inputs only) ----
+let XL=null,imp=null;
+function loadXL(){return XL||(XL=new Promise((ok,ko)=>{const sc=document.createElement('script');sc.src='lib/exceljs.min.js';sc.onload=()=>ok(window.ExcelJS);sc.onerror=()=>ko(new Error('could not load the Excel library'));document.head.appendChild(sc)}))}
+const xv=v=>v==null?null:(typeof v==='object'&&v.type)?null:v;
+async function xlExport(R){const m=M[R.model],X=await loadXL(),wb=new X.Workbook(),st=roleState(R.id);setStatus('Building the Excel file…');
+ for(const name of Object.keys(m.data.sheets)){const rows=m.data.sheets[name],ws=wb.addWorksheet(name.slice(0,31));const sid=m.hf.getSheetId(name);
+  rows.forEach((row,r)=>{(row||[]).forEach((v,c)=>{const k=name+'!'+r+','+c;if(v==null&&!(k in st.ov))return;const cell=ws.getCell(r+1,c+1),cur=xv(m.hf.getCellValue({sheet:sid,row:r,col:c}));
+   if(m.linked[k]){cell.value=cur;cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFE9D5FF'}}}
+   else if(typeof v==='string'&&v.startsWith('=')){cell.value={formula:v.slice(1),result:cur==null?undefined:cur}}
+   else{cell.value=k in st.ov?st.ov[k]:v;if(m.inp.has(k))cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFFF2CC'}}}
+   if(m.pct.has(k))cell.numFmt='0.0%'})})}
+ for(const [n,ref] of Object.entries(m.data.names||{})){try{if(!/#REF|\[/.test(ref))wb.definedNames.add(ref.replace(/^=/,''),n)}catch(e){}}
+ wb.calcProperties.fullCalcOnLoad=true;const buf=await wb.xlsx.writeBuffer(),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+ a.download=`Allegro_${R.t.replace(/\W+/g,'_')}_${R.who}_${new Date().toISOString().slice(0,10)}.xlsx`;document.body.appendChild(a);a.click();a.remove();setStatus('Excel exported: edit the yellow cells, then use Import from Excel.')}
+async function xlImport(R,file){const m=M[R.model],X=await loadXL(),wb=new X.Workbook();setStatus('Reading '+file.name+'…');
+ try{await wb.xlsx.load(await file.arrayBuffer())}catch(e){console.warn(e);setStatus('This is not a readable .xlsx file ('+e.message+').',true);return}
+ const names=Object.keys(m.data.sheets),have=new Set(wb.worksheets.map(w=>w.name));const match=names.filter(n=>have.has(n.slice(0,31))).length;
+ if(match<names.length*0.8){setStatus(`Rejected: this file does not look like the ${R.t} model (${match} of ${names.length} sheets match).`,true);return}
+ const st=roleState(R.id),ch=[];
+ for(const k of m.inp){if(m.linked[k])continue;const i=k.lastIndexOf('!'),sh=k.slice(0,i),[r,c]=k.slice(i+1).split(',').map(Number);const ws=wb.getWorksheet(sh.slice(0,31));if(!ws)continue;
+  let v=ws.getCell(r+1,c+1).value;if(v&&typeof v==='object'){if(v.formula||v.sharedFormula)continue;if(v.richText)v=v.richText.map(x=>x.text).join('');else if(v.text)v=v.text;else if(v instanceof Date)continue;else if('result' in v)continue}
+  if(v===''||v===undefined)v=null;const cur=xv(m.hf.getCellValue({sheet:m.hf.getSheetId(sh),row:r,col:c}));
+  const same=(v==null&&(cur==null||cur===''))||(typeof v==='number'&&typeof cur==='number'&&Math.abs(v-cur)<1e-9)||String(v)===String(cur);if(same)continue;
+  ch.push({k,old:cur,nw:v,w:typeof v==='number'?check(m,k,v):''})}
+ imp={rid:R.id,file:file.name,ch};render();setStatus(ch.length?`${ch.length} change(s) found: check them, then Apply.`:'No change found in the yellow cells.')}
+function impPanel(R){if(!imp||imp.rid!==R.id)return '';const f=v=>v==null?'(empty)':typeof v==='number'?v.toLocaleString('en-US',{maximumFractionDigits:4}):String(v);
+ return `<div class="card" style="border:2px solid var(--acc);border-radius:10px;padding:12px;margin:8px 0"><b>Import preview · ${esc(imp.file)}</b> <span class="sub">Only yellow input cells are read; formulas and purple linked cells are ignored.</span>
+ ${imp.ch.length?`<div class="scroll" style="max-height:300px;overflow:auto"><table class="lk"><thead><tr><th>Cell</th><th>Now</th><th>In the file</th><th>Check</th></tr></thead><tbody>${imp.ch.slice(0,400).map(x=>`<tr><td>${esc(a1(x.k))}</td><td>${esc(f(x.old))}</td><td><b>${esc(f(x.nw))}</b></td><td>${x.w?`<span class="pill warn">${esc(x.w)}</span>`:''}</td></tr>`).join('')}</tbody></table></div>`:'<p class="sub">Nothing to change.</p>'}
+ <div class="bar">${imp.ch.length?`<button id="impok">Apply ${imp.ch.length} change(s)</button>`:''}<button class="ghost" id="impno">Cancel</button></div></div>`}
 function roleView(R){
  const m=M[R.model],st=roleState(R.id),r=S.roles[R.id];if(!m)return '<p class="status">Loading model…</p>';
  const sh=sheetOf[R.id]||R.start,names=Object.keys(m.data.sheets),hid=new Set(m.data.hidden||[]);
  const ov=Object.keys(st.ov),w=warnsOf(R);
  return `<h2>${esc(R.t)} · ${esc(R.who)}</h2>
  <div class="bar"><span class="pill ${st.final?'fin':''}">${st.final?'Final · '+esc(st.finalBy||'')+' · '+esc(when(st.finalAt)):'Draft'}</span><span class="status">${esc(m.data.file)} · ${r?'last edit '+esc(r.by||'?')+', '+esc(when(r.at)):'no edit yet: values are the Excel file'}</span>
- ${st.final?`<button class="ghost" id="unlock">Reopen for edits</button>`:`<button id="final" ${w.length?'title="Resolve or confirm the flagged values first"':''}>Mark as final</button>`}</div>
+ <button class="ghost small" id="xexp">Export to Excel</button>${st.final?'':`<label class="btn small" style="background:transparent;color:var(--acc);border:1px solid var(--acc);display:inline-flex;align-items:center;min-height:32px;padding:4px 10px;font-size:13px;cursor:pointer">Import from Excel<input type="file" id="ximp" accept=".xlsx" hidden></label>`}
+ ${st.final?`<button class="ghost" id="unlock">Reopen for edits</button>`:`<button id="final" ${w.length?'title="Resolve or confirm the flagged values first"':''}>Mark as final</button>`}</div>${impPanel(R)}
  <div class="sheets">${names.map(n=>`<button data-sheet="${esc(n)}" class="${n===sh?'on':''} ${hid.has(n)?'hid':''}">${esc(n)}${m.nIn[n]?` <span class="cnt">✎ ${m.nIn[n]}</span>`:''}</button>`).join('')}</div>
  ${!m.nIn[sh]?`<p class="hint2">This sheet is results only (formulas). To change numbers, open a sheet marked ✎: ${names.filter(n=>m.nIn[n]&&!hid.has(n)).slice(0,6).map(n=>`<button class="small ghost" data-sheet="${esc(n)}">${esc(n)}</button>`).join(' ')}</p>`:''}
  ${st.final?'<p class="hint2">This model is marked final, so it is locked. Click “Reopen for edits” to change it.</p>':''}
@@ -540,6 +570,9 @@ document.getElementById('gf').addEventListener('submit',e=>{e.preventDefault();c
 const view=document.getElementById('view');
 view.addEventListener('click',e=>{
  const td=e.target.closest('td[data-k]');if(td&&td.isConnected&&!e.target.closest('input,select')){if(editing){editing=null}edit(td);return}
+ if(e.target.id==='xexp'){const R=roleOf(cur());xlExport(R).catch(er=>setStatus('Export failed: '+er.message,true));return}
+ if(e.target.id==='impno'){imp=null;render();return}
+ if(e.target.id==='impok'&&imp){const R=roleOf(imp.rid),m=M[R.model],ov={...roleState(R.id).ov};for(const x of imp.ch){if(x.nw==null&&orig(m,x.k)==null)delete ov[x.k];else if(x.nw===orig(m,x.k))delete ov[x.k];else ov[x.k]=x.nw}const n=imp.ch.length;imp=null;put(R.id,{ov});render();setStatus(n+' change(s) imported and saved for the team.');return}
  if(e.target.id==='scsave'){const n=document.getElementById('scname').value.trim();if(!n){scenMsg='Give the scenario a name first.';render();return}e.target.disabled=true;e.target.textContent='Saving…';scenSave(n);return}
  const sl=e.target.closest('[data-sload]');if(sl){if(!sl.dataset.sure){sl.dataset.sure=1;sl.textContent='Confirm: replace everyone’s inputs';return}sl.disabled=true;sl.textContent='Loading…';scenLoad(+sl.dataset.sload);return}
  if(e.target.id==='obladd'){put('ceo',{obl:[...oblList(),{p:curP()+2,l:'New obligation',a:0}]});render();return}
@@ -553,7 +586,8 @@ view.addEventListener('click',e=>{
  if(e.target.id==='unlock'){put(cur(),{final:false,finalBy:null,finalAt:null});render()}});
 view.addEventListener('keydown',e=>{const td=e.target.matches&&e.target.matches('td[data-k]')?e.target:null;if(td&&td.isConnected&&(e.key==='Enter'||e.key.length===1)&&!editing){e.preventDefault();edit(td)}});
 view.addEventListener('input',e=>{if(e.target.id==='notes'){put('ceo',{notes:e.target.value})}});
-view.addEventListener('change',e=>{const ob=e.target.closest('[data-obl]');if(ob){const L=oblList().map(o=>({...o})),i=+ob.dataset.obl,f=ob.dataset.f;L[i][f]=f==='l'?ob.value:(+ob.value||0);put('ceo',{obl:L});render();return}
+view.addEventListener('change',e=>{if(e.target.id==='ximp'&&e.target.files[0]){const R=roleOf(cur());xlImport(R,e.target.files[0]).catch(er=>setStatus('Import failed: '+er.message,true));e.target.value='';return}
+ const ob=e.target.closest('[data-obl]');if(ob){const L=oblList().map(o=>({...o})),i=+ob.dataset.obl,f=ob.dataset.f;L[i][f]=f==='l'?ob.value:(+ob.value||0);put('ceo',{obl:L});render();return}
  if(e.target.id==='cbuf'){const b=Math.max(0,Math.min(100,+e.target.value||0))/100;put('ceo',{buf:b});render()}});
 addEventListener('hashchange',()=>{const k=location.hash.match(/^#k=([\w-]+)$/);if(k){try{localStorage.setItem('al_code',k[1])}catch(e){}location.replace(location.pathname);return}editing=null;if(!document.getElementById('app').hidden)render()});
 if(code&&me){document.getElementById('gname').value=me;start()}
