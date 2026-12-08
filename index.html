@@ -87,6 +87,16 @@ textarea{width:100%;min-height:140px;font:15px/1.5 Inter,sans-serif;padding:10px
 .kt td.k{font-weight:600}.kt td.t{color:#a9b2c3;font-size:15px}.kt td.l{width:22px}
 .kt .dot{display:inline-block;width:16px;height:16px;border-radius:50%;background:#4a5263}
 .kt .dot.g{background:#2ecc71}.kt .dot.a{background:#f5b324}.kt .dot.r{background:#ff4d4d}
+.hero{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin:10px 0 6px}
+.hc{background:#191919;border-radius:12px;padding:14px 16px;border-top:5px solid #474747}.hc.g{border-top-color:#0aac23}.hc.a{border-top-color:#fbb315}.hc.r{border-top-color:#dc3c3d}
+.hc .k{color:#9c9c9c;font-size:15px;font-weight:600}.hc .v{font:700 clamp(30px,3.4vw,44px)/1.1 Inter,sans-serif;color:#efefef;font-variant-numeric:tabular-nums;margin:6px 0}
+.hc .s{font-size:14px;color:#efefef;display:flex;align-items:center;gap:6px;flex-wrap:wrap}.hc .s i{font-style:normal;font-weight:700;width:20px;height:20px;border-radius:50%;display:inline-grid;place-items:center;font-size:12px;color:#0b0b0b}
+.hc.g .s i{background:#0aac23;color:#fff}.hc.a .s i{background:#fbb315}.hc.r .s i{background:#dc3c3d;color:#fff}
+.hc .bar{height:8px;background:#303030;border-radius:4px;margin-top:8px;position:relative}.hc .bar b{position:absolute;left:0;top:0;bottom:0;border-radius:4px}.hc .bar u{position:absolute;top:-4px;bottom:-4px;width:2px;background:#efefef}
+.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr));gap:12px;margin-top:12px}
+.ch{background:#191919;border-radius:12px;padding:14px 16px}.ch h4{margin:0 0 2px;font:700 17px Inter,sans-serif;color:#efefef}.ch .sub{font-size:13px;margin:0 0 6px}
+.ch svg{width:100%;height:auto;display:block}.ch svg text{font:13px Inter,sans-serif;fill:#9c9c9c}.ch svg text.vl{fill:#efefef;font-weight:600}
+.lg{display:flex;gap:14px;font-size:13px;color:#9c9c9c;margin:2px 0 4px}.lg span::before{content:'';display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px;background:var(--c)}
 .dk .bd{display:inline-block;width:22px;height:22px;border-radius:50%}.dk .bd.g{background:#2ecc71}.dk .bd.a{background:#f5b324}.dk .bd.r{background:#ff4d4d}
 .dk .big{display:flex;gap:26px;flex-wrap:wrap;font:700 30px Inter,sans-serif;margin:6px 0 4px}.dk .big span{display:flex;align-items:center;gap:10px}
 .dk ul.alerts li{background:#1a1e27;color:#fff;font-size:17px;border-left-color:#ff4d4d}.dk ul.alerts li.info{border-left-color:#8fc1ff}.dk ul.alerts li.ok{border-left-color:#2ecc71}
@@ -326,6 +336,34 @@ const CEOK=[
   {l:'Net CO2 (kg)',m:'cpo_cso',f:'Dashboard!E8',r:'cpo'},
   {l:'CO2 intensity (kg/unit)',m:'cpo_cso',f:'Dashboard!E9',cmp:{m:'cpo_cso',f:'Dashboard!E10'},t:'vs Board target',r:'cpo'},
   {l:'ESG status vs target',m:'cpo_cso',f:'Dashboard!E11',r:'cpo'}]]];
+const nf=x=>Math.round(x).toLocaleString('en-US'),kf=x=>(x<0?'−':'')+'$'+(Math.abs(x)>=1e3?Math.round(Math.abs(x)/1e3)+'k':Math.round(Math.abs(x)));
+function svgCash(){const L=['C','D','E','F','G','H','I','J','K'],lab=L.map(c=>cv('finance','Flujo_caja!'+c+'4')||''),v=L.map(c=>cv('finance','Flujo_caja!'+c+'55')),loan=L.map(c=>cv('finance','Flujo_caja!'+c+'56')||0);
+ const ok=v.filter(num);if(!ok.length)return '<p class="sub">No cash data.</p>';const W=560,H=230,l=58,r=14,t=16,b=30,mn=Math.min(0,...ok),mx=Math.max(0,...ok),pad=(mx-mn)*.12||1,y0=mn-pad,y1=mx+pad;
+ const X=i=>l+i*(W-l-r)/(L.length-1),Y=x=>t+(y1-x)*(H-t-b)/(y1-y0);
+ let g='';for(let j=0;j<=4;j++){const val=y0+(y1-y0)*j/4;g+=`<line x1="${l}" x2="${W-r}" y1="${Y(val)}" y2="${Y(val)}" stroke="#303030"/><text x="${l-8}" y="${Y(val)+4}" text-anchor="end">${kf(val)}</text>`}
+ g+=`<line x1="${l}" x2="${W-r}" y1="${Y(0)}" y2="${Y(0)}" stroke="#dc3c3d" stroke-width="2" stroke-dasharray="5 4"/><text x="${W-r}" y="${Y(0)-6}" text-anchor="end" style="fill:#eb6263">below 0 = emergency loan</text>`;
+ g+=`<polyline points="${v.map((x,i)=>num(x)?X(i)+','+Y(x):'').filter(Boolean).join(' ')}" fill="none" stroke="#338ced" stroke-width="2.5" stroke-linejoin="round"/>`;
+ v.forEach((x,i)=>{if(!num(x))return;const bad=x<0||loan[i]>0;g+=`<circle cx="${X(i)}" cy="${Y(x)}" r="${bad?7:5}" fill="${bad?'#dc3c3d':'#338ced'}" stroke="#191919" stroke-width="2"/><circle cx="${X(i)}" cy="${Y(x)}" r="16" fill="transparent"><title>${esc(String(lab[i]))}: $${nf(x)}${loan[i]>0?' · emergency loan $'+nf(loan[i]):''}</title></circle><text x="${X(i)}" y="${H-8}" text-anchor="middle">${esc(String(lab[i]))}</text>`});
+ let im=0;v.forEach((x,i)=>{if(num(x)&&(!num(v[im])||x<v[im]))im=i});g+=`<text class="vl" x="${X(im)+12}" y="${Y(v[im])+(v[im]<0?20:-10)}" text-anchor="start">low ${kf(v[im])}</text>`;
+ return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Cash before emergency loan by fortnight">${g}</svg>`}
+function svgRegions(){const R=[['Center',42],['West',56],['North',70],['East',84],['South',98]].map(([n,h])=>({n,d:cv('finance','Calc_Ventas!L'+(h+1))||0,s:cv('finance','Calc_Ventas!L'+(h+6))||0,lo:cv('finance','Calc_Ventas!L'+(h+7))||0})).filter(x=>x.d||x.s);
+ if(!R.length)return '<p class="sub">No sales data.</p>';const W=560,rh=44,l=64,r=100,H=R.length*rh+6,mx=Math.max(...R.map(x=>Math.max(x.d,x.s)))||1,X=x=>l+x*(W-l-r)/mx;
+ let g='';R.forEach((x,i)=>{const y=4+i*rh,e=X(Math.max(x.d,x.s))+8;g+=`<text x="${l-8}" y="${y+21}" text-anchor="end">${x.n}</text><rect x="${l}" y="${y+4}" width="${Math.max(2,X(x.d)-l)}" height="26" rx="4" fill="#474747"><title>${x.n} demand ${nf(x.d)}</title></rect><rect x="${l}" y="${y+9}" width="${Math.max(2,X(x.s)-l)}" height="16" rx="4" fill="#338ced"><title>${x.n} sold ${nf(x.s)} of ${nf(x.d)}</title></rect><text class="vl" x="${e}" y="${y+18}">${nf(x.s)}</text>${x.lo>0?`<text x="${e}" y="${y+34}" style="fill:#eb6263;font-size:12px">${nf(x.lo)} lost</text>`:''}`});
+ return `<div class="lg"><span style="--c:#474747">Demand (CMO)</span><span style="--c:#338ced">Sold</span></div><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Demand vs units sold by region">${g}</svg>`}
+function svgPL(){const sales=cv('finance','PyG!C8'),cogs=cv('finance','PyG!C9'),eb=cv('finance','PyG!C26'),np=cv('finance','PyG!C38');if(!num(sales))return '<p class="sub">No P&amp;L data.</p>';
+ const it=[['Net sales',sales,'#338ced'],['Cost of goods',cogs,'#9c9c9c'],['Other operating costs',sales-cogs-eb,'#9c9c9c'],['EBITDA',eb,eb>=0?'#0aac23':'#dc3c3d'],['Net profit',np,np>=0?'#0aac23':'#dc3c3d']];
+ const W=560,rh=40,l=160,r=70,H=it.length*rh+6,mx=Math.max(...it.map(x=>Math.abs(x[1]||0)))||1,X=x=>Math.max(2,Math.abs(x||0)*(W-l-r)/mx);
+ let g='';it.forEach(([n,v,c],i)=>{const y=4+i*rh,cost=i===1||i===2;g+=`<text x="${l-10}" y="${y+22}" text-anchor="end" ${i>2?'class="vl"':''}>${n}</text><rect x="${l}" y="${y+7}" width="${X(v)}" height="22" rx="4" fill="${c}"><title>${n}: $${nf(v||0)}</title></rect><text class="vl" x="${l+X(v)+8}" y="${y+22}">${cost?'−':''}${kf(v||0)}</text>`});
+ return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Profit and loss summary">${g}</svg>`}
+function hero(){const H=[],st=f=>ST[cv('finance',f)]||'n',lbl={g:'On track',a:'Watch',r:'Act now',n:''},ic={g:'✓',a:'!',r:'✕',n:''};
+ const card=(k,v,c,note,bar)=>`<div class="hc ${c}"><div class="k">${esc(k)}</div><div class="v">${esc(v)}</div><div class="s">${c!=='n'?`<i>${ic[c]}</i><b>${lbl[c]}</b>`:''}<span style="color:#9c9c9c">${esc(note)}</span></div>${bar||''}</div>`;
+ const loan=cv('finance','Panel!B7'),low=cv('finance','Panel!B8');
+ H.push(num(loan)&&loan>0?card('Emergency loan',kf(loan),'r','cash runs out: must be $0'):card('Lowest cash',num(low)?kf(low):'–',st('Panel!C8'),'must stay above $0'));
+ const np=cv('finance','Panel!B24'),ns=cv('finance','Panel!B22'),nm=num(ns)&&ns?np/ns:null;H.push(card('Net profit',num(np)?kf(np):'–',num(np)?(np>0?'g':'r'):'n','net sales '+(num(ns)?kf(ns):'–')));
+ if(num(nm)){const w=Math.max(0,Math.min(1,(nm+0.1)/0.2)),c=nm>=.06?'g':nm>=0?'a':'r',col={g:'#0aac23',a:'#fbb315',r:'#dc3c3d'}[c];H.push(card('Net margin',(nm*100).toFixed(1)+'%',c,'target 6% (white mark)',`<div class="bar"><b style="width:${w*100}%;background:${col}"></b><u style="left:80%"></u></div>`))}
+ const lost=cv('finance','Panel!B15');H.push(card('Lost sales',num(lost)?nf(lost)+' units':'–',st('Panel!C15'),'lowers next period share'));
+ const ci=cv('cpo_cso','Dashboard!E9'),tg=cv('cpo_cso','Dashboard!E10');if(num(ci)){const c=num(tg)&&tg>0?(ci<=tg?'g':ci<=tg*1.1?'a':'r'):'n';H.push(card('CO2 per unit',ci.toFixed(1)+' kg',c,num(tg)?'Board target '+tg.toFixed(1)+' kg':''))}
+ return `<div class="hero">${H.join('')}</div>`}
 function ceoDash(){let cnt={r:0,a:0,g:0};
  const sec=CEOK.map(([h,ks])=>`<h3>${esc(h)}</h3><table class="kt">${ks.map(K=>{
   const v=K.calc?K.calc():cv(K.m,K.f);let c='n';
@@ -336,10 +374,16 @@ function ceoDash(){let cnt={r:0,a:0,g:0};
   let tt=K.t||'';if(K.cmp){const t=cv(K.cmp.m,K.cmp.f);tt+=(typeof t==='number'?' '+fv(t):'')}
   return `<tr><td class="l"><span class="dot ${c}"></span></td><td class="k">${esc(K.l)}</td><td class="v">${esc(fv(v,K.fmt))}</td><td class="t">${esc(tt)}</td><td class="t"><a href="#${K.r}">${esc(R?.t||K.r)}</a></td></tr>`}).join('')}</table>`).join('');
  const fin=ROLES.filter(R=>roleState(R.id).final).length;
- return `<div class="dk"><h2>Company health, live</h2>
+ const reds=[];CEOK.forEach(([h,ks])=>ks.forEach(K=>{if(K.st&&ST[cv(K.m,K.st)]==='r')reds.push(K.l+': '+fv(K.calc?K.calc():cv(K.m,K.f),K.fmt))}));
+ return `<div class="dk"><h2>Company health, live</h2>${hero()}
+ <div class="charts"><div class="ch"><h4>Cash through the period</h4><p class="sub">Cash before any emergency loan, t0 to fortnight 8. Red dot = the bank steps in.</p>${svgCash()}</div>
+ <div class="ch"><h4>Demand vs sales by region</h4><p class="sub">Grey = what the CMO expects, blue = what we actually sell.</p>${svgRegions()}</div>
+ <div class="ch"><h4>Where the money goes</h4><p class="sub">This period, CFO model.</p>${svgPL()}</div>
+ <div class="ch"><h4>Act now</h4>${reds.length?`<ul class="alerts">${reds.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`:'<p class="sub">Nothing red.</p>'}</div></div>
+ <details style="margin-top:14px"><summary class="sub" style="cursor:pointer;font-size:16px">All KPIs, with targets</summary>
  <div class="big"><span><span class="bd r"></span>${cnt.r} red</span><span><span class="bd a"></span>${cnt.a} amber</span><span><span class="bd g"></span>${cnt.g} green</span></div>
  <p class="sub">${fin} of ${ROLES.length} models final · priority: cash, margin, stock turns, ESG · last column = who moves it</p>${sec}
- <p class="sub">Market share is not in any team model yet: it comes from the ExSim market test (9 Dec).</p></div>`}
+ <p class="sub">Market share is not in any team model yet: it comes from the ExSim market test (9 Dec).</p></details></div>`}
 function dashboard(){
  const vals=KPIS.map(kpiVal),base=KPIS.map(kpiBase);
  const tiles=KPIS.map((K,i)=>{const v=vals[i],b=base[i],R=roleOf(K.r);let d='';if(num(v)&&num(b)&&Math.abs(v-b)>1e-6){const g=(v-b)*K.dir>0;d=`<div class="d ${g?'up':'dn'}">${v>b?'▲':'▼'} ${fmtK(K,Math.abs(v-b)).replace('−','')} vs file</div>`}else d='<div class="d sub">same as file</div>';
