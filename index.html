@@ -267,7 +267,7 @@ function computeImpacts(){const now=KPIS.map(kpiVal),res={};
 const split=k=>{const i=k.lastIndexOf('!');const [r,c]=k.slice(i+1).split(',').map(Number);return {s:k.slice(0,i),r,c}};
 const a1=k=>{const p=split(k);return p.s+'!'+E.n2col(p.c)+(p.r+1)};
 const orig=(m,k)=>{const p=split(k);const row=m.data.sheets[p.s][p.r];return row?row[p.c]:null};
-function roleState(id){const v=pend[id]||S.roles[id]?.v||{};return {ov:id===excl?{}:(v.ov||{}),final:!!v.final,finalBy:v.finalBy,finalAt:v.finalAt,notes:v.notes||'',buf:v.buf,obl:v.obl}}
+function roleState(id){const v=pend[id]||S.roles[id]?.v||{};return {ov:id===excl?{}:(v.ov||{}),x:v.x,snap:v.snap,final:!!v.final,finalBy:v.finalBy,finalAt:v.finalAt,notes:v.notes||'',buf:v.buf,obl:v.obl}}
 function applyRole(R){
  const m=M[R.model];if(!m)return;const ov=roleState(R.id).ov,hf=m.hf;
  hf.batch(()=>{for(const k in m.applied)if(!(k in ov)){const p=split(k);hf.setCellContents({sheet:hf.getSheetId(p.s),row:p.r,col:p.c},[[orig(m,k)]]);delete m.applied[k]}
@@ -546,7 +546,7 @@ function edit(td){
  el.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();done(true)}else if(e.key==='Escape'){done(false)}});
  el.addEventListener('blur',()=>done(true));if(el.tagName==='SELECT')el.addEventListener('change',()=>done(true))}
 const A1err=(k,e)=>a1(k)+': '+e+'. Not saved.';
-function put(id,patch){const base=roleState(id);pend[id]={ov:base.ov,final:base.final,finalBy:base.finalBy,finalAt:base.finalAt,notes:base.notes,buf:base.buf,obl:base.obl,...patch};
+function put(id,patch){const base=roleState(id);pend[id]={ov:base.ov,x:base.x,snap:base.snap,final:base.final,finalBy:base.finalBy,finalAt:base.finalAt,notes:base.notes,buf:base.buf,obl:base.obl,...patch};
  recompute();impacts=null;clearTimeout(timer);timer=setTimeout(()=>save(id),500)}
 async function save(id){
  if(busy){clearTimeout(timer);timer=setTimeout(()=>save(id),400);return}const v=pend[id];if(!v)return;busy=true;setStatus('Saving…');
