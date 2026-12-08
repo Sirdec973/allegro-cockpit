@@ -97,6 +97,9 @@ textarea{width:100%;min-height:140px;font:15px/1.5 Inter,sans-serif;padding:10px
 .ch{background:#191919;border-radius:12px;padding:14px 16px}.ch h4{margin:0 0 2px;font:700 17px Inter,sans-serif;color:#efefef}.ch .sub{font-size:13px;margin:0 0 6px}
 .ch svg{width:100%;height:auto;display:block}.ch svg text{font:13px Inter,sans-serif;fill:#9c9c9c}.ch svg text.vl{fill:#efefef;font-weight:600}
 .lg{display:flex;gap:14px;font-size:13px;color:#9c9c9c;margin:2px 0 4px}.lg span::before{content:'';display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px;background:var(--c)}
+.scn{background:#191919;border-radius:12px;padding:14px 16px;margin-top:12px}.scn input{font:16px Inter,sans-serif;padding:9px 12px;border-radius:8px;border:1px solid #474747;background:#0b0b0b;color:#efefef;min-width:220px}
+.scn table{width:100%;border-collapse:collapse;margin-top:10px;font-size:15px}.scn td,.scn th{padding:7px 8px;border-bottom:1px solid #303030;text-align:right;color:#efefef}.scn td:first-child,.scn th:first-child{text-align:left}.scn th{color:#9c9c9c;font-weight:600}
+.scn td.best{color:#53c556;font-weight:700}.scn td.worst{color:#eb6263}
 .dk .bd{display:inline-block;width:22px;height:22px;border-radius:50%}.dk .bd.g{background:#2ecc71}.dk .bd.a{background:#f5b324}.dk .bd.r{background:#ff4d4d}
 .dk .big{display:flex;gap:26px;flex-wrap:wrap;font:700 30px Inter,sans-serif;margin:6px 0 4px}.dk .big span{display:flex;align-items:center;gap:10px}
 .dk ul.alerts li{background:#1a1e27;color:#fff;font-size:17px;border-left-color:#ff4d4d}.dk ul.alerts li.info{border-left-color:#8fc1ff}.dk ul.alerts li.ok{border-left-color:#2ecc71}
@@ -364,6 +367,22 @@ function hero(){const H=[],st=f=>ST[cv('finance',f)]||'n',lbl={g:'On track',a:'W
  const lost=cv('finance','Panel!B15');H.push(card('Lost sales',num(lost)?nf(lost)+' units':'–',st('Panel!C15'),'lowers next period share'));
  const ci=cv('cpo_cso','Dashboard!E9'),tg=cv('cpo_cso','Dashboard!E10');if(num(ci)){const c=num(tg)&&tg>0?(ci<=tg?'g':ci<=tg*1.1?'a':'r'):'n';H.push(card('CO2 per unit',ci.toFixed(1)+' kg',c,num(tg)?'Board target '+tg.toFixed(1)+' kg':''))}
  return `<div class="hero">${H.join('')}</div>`}
+// Scenarios: freeze every officer's inputs + key results; compare; load back
+const SK=[['Lowest cash',()=>cv('finance','Panel!B8'),'$',1],['Emergency loan',()=>cv('finance','Panel!B7'),'$',-1],['Net sales',()=>cv('finance','Panel!B22'),'$',1],['EBITDA margin',()=>cv('finance','Panel!B23'),'%',1],['Net profit',()=>cv('finance','Panel!B24'),'$',1],['Lost sales (units)',()=>cv('finance','Panel!B15'),'',-1],['Liquidity at close',()=>cv('finance','Panel!B13'),'$',1],['CO2 per unit (kg)',()=>cv('cpo_cso','Dashboard!E9'),'',-1]];
+let scen=null,scenSel=new Set(),scenMsg='';
+async function scenList(){try{scen=await rpc('list_scenarios',{p_code:code})||[];scenMsg=''}catch(e){scen=[];scenMsg='Scenarios are not set up in the database yet (run supabase_scenarios.sql once).'}if(cur()==='ceodash'&&!editing)render()}
+function scenNow(){const k={};SK.forEach(([n,f])=>{const v=f();k[n]=num(v)?v:null});return k}
+async function scenSave(name){const roles={};for(const R of [...ROLES,{id:'ceo'}]){const st=roleState(R.id);roles[R.id]={ov:st.ov,final:false,notes:st.notes}}
+ try{await rpc('save_scenario',{p_code:code,p_name:name,p_by:me,p_roles:roles,p_kpis:scenNow()});scenMsg='Saved “'+name+'”.';await scenList()}catch(e){scenMsg='Save failed: '+e.message;render()}}
+async function scenLoad(id){try{const roles=await rpc('get_scenario',{p_code:code,p_id:id});if(!roles)throw new Error('not found');
+ for(const rid in roles){await rpc('save_role',{p_code:code,p_role:rid,p_v:roles[rid],p_by:me+' (scenario)'})}scenMsg='Scenario loaded for the whole team.';await pull();render()}catch(e){scenMsg='Load failed: '+e.message;render()}}
+function scenPanel(){if(scen===null){scenList();return '<div class="scn"><h4>Scenarios</h4><p class="sub">Loading…</p></div>'}
+ const now=scenNow(),pick=scen.filter(x=>scenSel.has(x.id)).slice(0,3),cols=[{name:'Now (live)',kpis:now},...pick];
+ const cmp=`<table><thead><tr><th>KPI</th>${cols.map(c=>`<th>${esc(c.name)}</th>`).join('')}</tr></thead><tbody>${SK.map(([n,,f,dir])=>{const vs=cols.map(c=>c.kpis?.[n]);const ok=vs.filter(num);const best=ok.length>1?(dir>0?Math.max(...ok):Math.min(...ok)):null,worst=ok.length>1?(dir>0?Math.min(...ok):Math.max(...ok)):null;
+  return `<tr><td>${esc(n)}</td>${vs.map(v=>`<td class="${num(v)&&v===best&&best!==worst?'best':num(v)&&v===worst&&best!==worst?'worst':''}">${num(v)?esc(f==='%'?(v*100).toFixed(1)+'%':f==='$'?kf(v):nf(v)):'–'}</td>`).join('')}</tr>`}).join('')}</tbody></table>`;
+ const list=scen.length?`<table><thead><tr><th>Compare</th><th style="text-align:left">Saved scenario</th><th>Net profit</th><th>Lowest cash</th><th></th></tr></thead><tbody>${scen.slice(0,15).map(x=>`<tr><td style="text-align:left"><input type="checkbox" data-scmp="${x.id}" ${scenSel.has(x.id)?'checked':''} style="min-width:0;width:20px;height:20px"></td><td style="text-align:left">${esc(x.name)} <span class="sub">· ${esc(x.by||'')} · ${esc(when(x.at))}</span></td><td>${num(x.kpis?.['Net profit'])?kf(x.kpis['Net profit']):'–'}</td><td>${num(x.kpis?.['Lowest cash'])?kf(x.kpis['Lowest cash']):'–'}</td><td><button class="small ghost" data-sload="${x.id}">Load</button></td></tr>`).join('')}</tbody></table>`:'<p class="sub">No scenario saved yet.</p>';
+ return `<div class="scn"><h4 style="margin:0 0 6px;font:700 17px Inter,sans-serif;color:#efefef">Scenarios</h4><div class="bar"><input id="scname" placeholder="Name, e.g. Plan C from P7 + overtime" maxlength="80"><button class="small" id="scsave">Save current scenario</button></div>
+ ${scenMsg?`<p class="sub" style="color:#fbb315">${esc(scenMsg)}</p>`:''}<p class="sub">Saving freezes every officer's inputs and the key results. Tick up to 3 to compare with now. Load puts a scenario back for the whole team (asks to confirm).</p>${cmp}${list}</div>`}
 function ceoDash(){let cnt={r:0,a:0,g:0};
  const sec=CEOK.map(([h,ks])=>`<h3>${esc(h)}</h3><table class="kt">${ks.map(K=>{
   const v=K.calc?K.calc():cv(K.m,K.f);let c='n';
@@ -379,7 +398,7 @@ function ceoDash(){let cnt={r:0,a:0,g:0};
  <div class="charts"><div class="ch"><h4>Cash through the period</h4><p class="sub">Cash before any emergency loan, t0 to fortnight 8. Yellow line = team safety floor (CFO model, Supuestos C16). Red dot = the bank steps in.</p>${svgCash()}</div>
  <div class="ch"><h4>Demand vs sales by region</h4><p class="sub">Grey = what the CMO expects, blue = what we actually sell.</p>${svgRegions()}</div>
  <div class="ch"><h4>Where the money goes</h4><p class="sub">This period, CFO model.</p>${svgPL()}</div>
- <div class="ch"><h4>Act now</h4>${reds.length?`<ul class="alerts">${reds.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`:'<p class="sub">Nothing red.</p>'}</div></div>
+ <div class="ch"><h4>Act now</h4>${reds.length?`<ul class="alerts">${reds.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`:'<p class="sub">Nothing red.</p>'}</div></div>${scenPanel()}
  <details style="margin-top:14px"><summary class="sub" style="cursor:pointer;font-size:16px">All KPIs, with targets</summary>
  <div class="big"><span><span class="bd r"></span>${cnt.r} red</span><span><span class="bd a"></span>${cnt.a} amber</span><span><span class="bd g"></span>${cnt.g} green</span></div>
  <p class="sub">${fin} of ${ROLES.length} models final · priority: cash, margin, stock turns, ESG · last column = who moves it</p>${sec}
@@ -485,6 +504,9 @@ document.getElementById('gf').addEventListener('submit',e=>{e.preventDefault();c
 const view=document.getElementById('view');
 view.addEventListener('click',e=>{
  const td=e.target.closest('td[data-k]');if(td&&td.isConnected&&!e.target.closest('input,select')){if(editing){editing=null}edit(td);return}
+ if(e.target.id==='scsave'){const n=document.getElementById('scname').value.trim();if(!n){scenMsg='Give the scenario a name first.';render();return}e.target.disabled=true;e.target.textContent='Saving…';scenSave(n);return}
+ const sl=e.target.closest('[data-sload]');if(sl){if(!sl.dataset.sure){sl.dataset.sure=1;sl.textContent='Confirm: replace everyone’s inputs';return}sl.disabled=true;sl.textContent='Loading…';scenLoad(+sl.dataset.sload);return}
+ const sc=e.target.closest('[data-scmp]');if(sc){const id=+sc.dataset.scmp;if(sc.checked){if(scenSel.size>=3){sc.checked=false;return}scenSel.add(id)}else scenSel.delete(id);render();return}
  if(e.target.id==='impbtn'){e.target.textContent='Computing…';setTimeout(()=>{computeImpacts();render()},30);return}
  const sb=e.target.closest('[data-sheet]');if(sb){sheetOf[cur()]=sb.dataset.sheet;render();return}
  const rv=e.target.closest('[data-revert]');if(rv){const id=cur(),ov={...roleState(id).ov};delete ov[rv.dataset.revert];put(id,{ov});render();return}
