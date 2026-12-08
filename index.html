@@ -79,6 +79,19 @@ textarea{width:100%;min-height:140px;font:15px/1.5 Inter,sans-serif;padding:10px
 .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--mute);margin:6px 0}
 .legend span::before{content:"";display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-2px;background:var(--sw)}
 @media(max-width:600px){table.board{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+.dk{background:#0d0f14;color:#eef1f6;border-radius:14px;padding:18px clamp(12px,2.5vw,28px);margin:-6px 0 0}
+.dk h2,.dk h3{color:#fff}.dk h3{margin-top:22px;font-size:20px;letter-spacing:.02em;text-transform:uppercase;font-family:Inter,sans-serif;color:#9fb3d1}
+.dk .sub,.dk p.sub{color:#a9b2c3}.dk a{color:#8fc1ff}
+.kt{width:100%;border-collapse:collapse;font-size:17px}.kt td{padding:10px 8px;border-bottom:1px solid #262b36;vertical-align:middle}
+.kt td.v{font:700 26px Inter,sans-serif;font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap;color:#fff}
+.kt td.k{font-weight:600}.kt td.t{color:#a9b2c3;font-size:15px}.kt td.l{width:22px}
+.kt .dot{display:inline-block;width:16px;height:16px;border-radius:50%;background:#4a5263}
+.kt .dot.g{background:#2ecc71}.kt .dot.a{background:#f5b324}.kt .dot.r{background:#ff4d4d}
+.dk .bd{display:inline-block;width:22px;height:22px;border-radius:50%}.dk .bd.g{background:#2ecc71}.dk .bd.a{background:#f5b324}.dk .bd.r{background:#ff4d4d}
+.dk .big{display:flex;gap:26px;flex-wrap:wrap;font:700 30px Inter,sans-serif;margin:6px 0 4px}.dk .big span{display:flex;align-items:center;gap:10px}
+.dk ul.alerts li{background:#1a1e27;color:#fff;font-size:17px;border-left-color:#ff4d4d}.dk ul.alerts li.info{border-left-color:#8fc1ff}.dk ul.alerts li.ok{border-left-color:#2ecc71}
+.dk table.lk td,.dk table.lk th{border-color:#262b36;color:#eef1f6;font-size:15px}.dk .pill{background:#262b36;color:#fff}.dk .pill.fin{background:#1f8f4e}
+@media(max-width:640px){.kt td.t{display:none}.kt td.v{font-size:22px}}
 .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px;margin:8px 0 14px}
 .tile{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:#fff}
 .tile .k{font-size:13px;color:var(--mute)}.tile .v{font:600 22px Inter,sans-serif;font-variant-numeric:tabular-nums}
@@ -314,23 +327,24 @@ const CEOK=[
   {l:'CO2 intensity (kg/unit)',m:'cpo_cso',f:'Dashboard!E9',cmp:{m:'cpo_cso',f:'Dashboard!E10'},t:'vs Board target',r:'cpo'},
   {l:'ESG status vs target',m:'cpo_cso',f:'Dashboard!E11',r:'cpo'}]]];
 function ceoDash(){let cnt={r:0,a:0,g:0};
- const sec=CEOK.map(([h,ks])=>`<h3>${esc(h)}</h3><div class="tiles">${ks.map(K=>{
+ const sec=CEOK.map(([h,ks])=>`<h3>${esc(h)}</h3><table class="kt">${ks.map(K=>{
   const v=K.calc?K.calc():cv(K.m,K.f);let c='n';
   if(K.st){const s=cv(K.m,K.st);c=ST[s]||'n'}else if(K.rule&&typeof v==='number')c=K.rule(v);
   else if(K.cmp&&typeof v==='number'){const t=cv(K.cmp.m,K.cmp.f);if(typeof t==='number'&&t>0)c=v<=t?'g':v<=t*1.1?'a':'r'}
   else if(typeof v==='string'&&/ABOVE|PELIGRO|DANGER/i.test(v))c='r';else if(typeof v==='string'&&/^(✓|OK|ON TRACK|MET|BELOW)/i.test(v))c='g';
   if(c!=='n')cnt[c]++;const R=roleOf(K.r);
   let tt=K.t||'';if(K.cmp){const t=cv(K.cmp.m,K.cmp.f);tt+=(typeof t==='number'?' '+fv(t):'')}
-  return `<div class="tile ${c}"><div class="k">${esc(K.l)}</div><div class="v">${esc(fv(v,K.fmt))}</div><div class="t">${esc(tt)}${tt?' · ':''}lever: <a href="#${K.r}">${esc(R?.t||K.r)}</a></div></div>`}).join('')}</div>`).join('');
+  return `<tr><td class="l"><span class="dot ${c}"></span></td><td class="k">${esc(K.l)}</td><td class="v">${esc(fv(v,K.fmt))}</td><td class="t">${esc(tt)}</td><td class="t"><a href="#${K.r}">${esc(R?.t||K.r)}</a></td></tr>`}).join('')}</table>`).join('');
  const fin=ROLES.filter(R=>roleState(R.id).final).length;
- return `<h2>Company health, live</h2><p class="sub">Computed from the linked team models (the CFO model gives the company view). Order of priority: cash, margin, stock turns, ESG. Green, amber and red follow each model's own thresholds.</p>
- <div class="lights"><span style="color:var(--bad)"><b>${cnt.r}</b> red</span><span style="color:#b07a10"><b>${cnt.a}</b> amber</span><span style="color:var(--ok)"><b>${cnt.g}</b> green</span><span class="sub">${fin} of ${ROLES.length} models final</span></div>${sec}
- <p class="sub">Market share is not in any team model yet: it comes from the ExSim market test (9 Dec).</p>`}
+ return `<div class="dk"><h2>Company health, live</h2>
+ <div class="big"><span><span class="bd r"></span>${cnt.r} red</span><span><span class="bd a"></span>${cnt.a} amber</span><span><span class="bd g"></span>${cnt.g} green</span></div>
+ <p class="sub">${fin} of ${ROLES.length} models final · priority: cash, margin, stock turns, ESG · last column = who moves it</p>${sec}
+ <p class="sub">Market share is not in any team model yet: it comes from the ExSim market test (9 Dec).</p></div>`}
 function dashboard(){
  const vals=KPIS.map(kpiVal),base=KPIS.map(kpiBase);
  const tiles=KPIS.map((K,i)=>{const v=vals[i],b=base[i],R=roleOf(K.r);let d='';if(num(v)&&num(b)&&Math.abs(v-b)>1e-6){const g=(v-b)*K.dir>0;d=`<div class="d ${g?'up':'dn'}">${v>b?'▲':'▼'} ${fmtK(K,Math.abs(v-b)).replace('−','')} vs file</div>`}else d='<div class="d sub">same as file</div>';
   const bad=(K.dir<0&&num(v)&&v>0&&/loan|Lost|thrown/.test(K.l))||(K.f==='Panel!B8'&&num(v)&&v<0);
-  return `<div class="tile ${bad?'bad':''}"><div class="k">${esc(K.l)} · <a href="#${K.r}">${esc(R?.t||K.r)}</a></div><div class="v">${fmtK(K,v)}</div>${d}</div>`}).join('');
+  return `<tr><td class="l"><span class="dot ${bad?'r':'n'}"></span></td><td class="k">${esc(K.l)}</td><td class="v">${fmtK(K,v)}</td><td class="t">${d.replace(/<\/?div[^>]*>/g,'')}</td><td class="t"><a href="#${K.r}">${esc(R?.t||K.r)}</a></td></tr>`}).join('');
  const al=[];const kv=f=>vals[KPIS.findIndex(K=>K.f===f)];
  if(num(kv('Panel!B8'))&&kv('Panel!B8')<0)al.push(['','Cash goes negative during the period (CFO): '+fmtK(KPIS[0],kv('Panel!B8'))]);
  if(num(kv('Panel!B7'))&&kv('Panel!B7')>0)al.push(['','Emergency loan needed (CFO): '+fmtK(KPIS[1],kv('Panel!B7'))]);
@@ -345,12 +359,13 @@ function dashboard(){
  const st=ROLES.map(R=>{const s=roleState(R.id),r=S.roles[R.id];return `<li><a href="#${R.id}">${esc(R.t)} · ${esc(R.who)}</a>: ${s.final?'<span class="pill fin">Final</span>':'<span class="pill">Draft</span>'} · ${Object.keys(s.ov).length} change(s)${r?' · last edit '+esc(r.by||'?')+', '+esc(when(r.at)):''}</li>`}).join('');
  let imp='<p class="sub">Shows how much each officer\'s changes move the key results.</p><button class="small ghost" id="impbtn">Compute impact by officer</button>';
  if(impacts){const ids=Object.keys(impacts.res);imp=ids.length?`<div class="scroll"><table class="lk"><thead><tr><th>Officer</th>${KPIS.map(K=>`<th>${esc(K.l)}</th>`).join('')}</tr></thead><tbody>${ids.map(id=>`<tr><td>${esc(roleOf(id)?.t||id)}</td>${impacts.res[id].map((d,i)=>`<td style="color:${num(d)&&Math.abs(d)>1e-6?((d*KPIS[i].dir>0)?'var(--ok)':'var(--bad)'):'inherit'}">${num(d)&&Math.abs(d)>1e-6?(d>0?'+':'−')+fmtK(KPIS[i],Math.abs(d)).replace('−',''):'·'}</td>`).join('')}</tr>`).join('')}</tbody></table></div><p class="sub">Computed ${esc(when(impacts.at))}. Each line removes that officer's changes and measures the difference.</p>`:'<p class="sub">No officer has changed anything yet.</p>'}
- return `<h2>What is happening</h2><div class="tiles">${tiles}</div>
+ return `<div class="dk"><h2>What is happening</h2>
  <h3>Alerts</h3><ul class="alerts">${al.map(([c,t])=>`<li class="${c}">${esc(t)}</li>`).join('')}</ul>
+ <h3>Key results by officer (vs their file)</h3><table class="kt">${tiles}</table>
  <h3>Impact by officer</h3>${imp}
  <h3>Officers</h3><ul class="sub">${st}</ul>
  <h3>Links between models</h3><div class="scroll"><table class="lk"><thead><tr><th>From → to</th><th>What flows</th><th>State</th></tr></thead><tbody>${lk}</tbody></table></div>
- <h3>Activity</h3><ul class="sub">${(S.log||[]).slice(0,20).map(l=>`<li>${esc(when(l.at))} · ${esc(l.by||'?')} saved ${esc(roleOf(l.role)?.t||l.role)}</li>`).join('')||'<li>No edits yet.</li>'}</ul>`}
+ <h3>Activity</h3><table class="kt">${(S.log||[]).slice(0,12).map(l=>`<tr><td class="t">${esc(when(l.at))}</td><td class="k">${esc(l.by||'?')}</td><td>saved ${esc(roleOf(l.role)?.t||l.role)}</td></tr>`).join('')||'<tr><td>No edits yet.</td></tr>'}</table></div>`}
 function overview(){
  const fin=ROLES.filter(R=>roleState(R.id).final).length;
  const rows=ROLES.map(R=>{const st=roleState(R.id),r=S.roles[R.id],w=warnsOf(R).length,n=Object.keys(st.ov).length;
