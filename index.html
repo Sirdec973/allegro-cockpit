@@ -42,6 +42,8 @@ button:disabled{opacity:.45;cursor:default}
 .sheets button{flex:none;background:var(--soft);color:var(--ink);font-weight:500;min-height:36px;padding:6px 12px}
 .sheets button.on{background:var(--ink);color:var(--bg)}
 .sheets button.hid{font-style:italic;color:var(--mute)}
+.cnt{font-size:12px;color:var(--acc);font-weight:600}.sheets button.on .cnt{color:inherit}
+.hint2{background:var(--inp);padding:10px 12px;border-radius:8px;font-size:14px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .layout{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:18px}
 @media(max-width:1000px){.layout{grid-template-columns:minmax(0,1fr)}}
 .grid{overflow:auto;max-height:72vh;border:1px solid var(--line);border-radius:8px}
@@ -122,7 +124,8 @@ async function loadModel(id){
  const data=await decrypt(await r.arrayBuffer());
  const {hf}=E.build(data);
  const inp=new Set(data.inp),pct=new Set(data.pct);
- M[id]={data,hf,inp,pct,dv:data.dv||{},applied:{}};return M[id]}
+ const nIn={};for(const k of data.inp){const sh=k.slice(0,k.lastIndexOf('!'));nIn[sh]=(nIn[sh]||0)+1}
+ M[id]={data,hf,inp,pct,dv:data.dv||{},applied:{},nIn};return M[id]}
 // key = "Sheet!r,c" (0-based)
 const split=k=>{const i=k.lastIndexOf('!');const [r,c]=k.slice(i+1).split(',').map(Number);return {s:k.slice(0,i),r,c}};
 const a1=k=>{const p=split(k);return p.s+'!'+E.n2col(p.c)+(p.r+1)};
@@ -183,8 +186,10 @@ function roleView(R){
  return `<h2>${esc(R.t)} · ${esc(R.who)}</h2>
  <div class="bar"><span class="pill ${st.final?'fin':''}">${st.final?'Final · '+esc(st.finalBy||'')+' · '+esc(when(st.finalAt)):'Draft'}</span><span class="status">${esc(m.data.file)} · ${r?'last edit '+esc(r.by||'?')+', '+esc(when(r.at)):'no edit yet: values are the Excel file'}</span>
  ${st.final?`<button class="ghost" id="unlock">Reopen for edits</button>`:`<button id="final" ${w.length?'title="Resolve or confirm the flagged values first"':''}>Mark as final</button>`}</div>
- <div class="sheets">${names.map(n=>`<button data-sheet="${esc(n)}" class="${n===sh?'on':''} ${hid.has(n)?'hid':''}">${esc(n)}</button>`).join('')}</div>
- <div class="legend"><span style="--sw:var(--inp)">Input (click to edit)</span><span style="--sw:var(--chg)">Changed from the file</span><span style="--sw:var(--bad)">Check: likely typo</span></div>
+ <div class="sheets">${names.map(n=>`<button data-sheet="${esc(n)}" class="${n===sh?'on':''} ${hid.has(n)?'hid':''}">${esc(n)}${m.nIn[n]?` <span class="cnt">✎ ${m.nIn[n]}</span>`:''}</button>`).join('')}</div>
+ ${!m.nIn[sh]?`<p class="hint2">This sheet is results only (formulas). To change numbers, open a sheet marked ✎: ${names.filter(n=>m.nIn[n]&&!hid.has(n)).slice(0,6).map(n=>`<button class="small ghost" data-sheet="${esc(n)}">${esc(n)}</button>`).join(' ')}</p>`:''}
+ ${st.final?'<p class="hint2">This model is marked final, so it is locked. Click “Reopen for edits” to change it.</p>':''}
+ <div class="legend"><span style="--sw:var(--inp)">Input: click, type, Enter</span><span style="--sw:var(--chg)">Changed from the file</span><span style="--sw:var(--bad)">Check: likely typo</span></div>
  <div class="layout"><div id="gridbox">${grid(R,sh,false)}</div>
  <aside><div class="box"><h3 style="margin-top:0">Changes (${ov.length})</h3><ul>${ov.map(k=>`<li><span>${esc(a1(k))}<br><b>${esc(fmt(m,k,st.ov[k]))}</b> <span class="sub">was ${esc(fmt(m,k,orig(m,k)))}</span>${check(m,k,st.ov[k])?`<span class="w">${esc(check(m,k,st.ov[k]))}</span>`:''}</span>${st.final?'':`<button class="small ghost" data-revert="${esc(k)}">Undo</button>`}</li>`).join('')||'<li class="sub">None yet: the model shows the Excel file as uploaded.</li>'}</ul></div>
  <p class="status" id="st">${st.final?'Locked: reopen to edit.':'Saved automatically after each edit.'}</p></aside></div>`}
