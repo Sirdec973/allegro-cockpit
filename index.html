@@ -260,9 +260,9 @@ function edit(td){
  if(m.dv[k]){el=document.createElement('select');el.innerHTML=m.dv[k].map(o=>`<option${o===curV?' selected':''}>${esc(o)}</option>`).join('')}
  else{el=document.createElement('input');el.value=curV==null?'':(m.pct.has(k)&&typeof curV==='number'?(curV*100)+'%':curV);el.inputMode='decimal'}
  td.textContent='';td.appendChild(el);el.focus();if(el.select)el.select();
- const done=commit=>{if(editing!==k)return;editing=null;if(commit){const p=parseIn(m,k,el.value);if(p.err){setStatus(A1err(k,p.err),true);render();return}
+ const done=commit=>{if(editing!==k)return;editing=null;if(commit){const p=parseIn(m,k,el.value);if(p.err){render();setStatus(A1err(k,p.err),true);return}
    const o=orig(m,k);const ov={...st.ov};if(p.v===o||(p.v===null&&o==null))delete ov[k];else ov[k]=p.v;put(R.id,{ov})}render()};
- el.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();done(true)}else if(e.key==='Escape'){done(false)}});
+ el.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();done(true)}else if(e.key==='Escape'){done(false)}});
  el.addEventListener('blur',()=>done(true));if(el.tagName==='SELECT')el.addEventListener('change',()=>done(true))}
 const A1err=(k,e)=>a1(k)+': '+e+'. Not saved.';
 function put(id,patch){const base=roleState(id);pend[id]={ov:base.ov,final:base.final,finalBy:base.finalBy,finalAt:base.finalAt,notes:base.notes,...patch};
@@ -288,15 +288,15 @@ async function start(){
 document.getElementById('gf').addEventListener('submit',e=>{e.preventDefault();code=code||document.getElementById('gcode').value.trim();if(!code){document.getElementById('codebox').hidden=false;document.getElementById('gerr').textContent='Team code missing: use the shared link.';return}me=document.getElementById('gname').value.trim();start()});
 const view=document.getElementById('view');
 view.addEventListener('click',e=>{
- const td=e.target.closest('td[data-k]');if(td&&!editing){edit(td);return}
+ const td=e.target.closest('td[data-k]');if(td&&td.isConnected&&!e.target.closest('input,select')){if(editing){editing=null}edit(td);return}
  const sb=e.target.closest('[data-sheet]');if(sb){sheetOf[cur()]=sb.dataset.sheet;render();return}
  const rv=e.target.closest('[data-revert]');if(rv){const id=cur(),ov={...roleState(id).ov};delete ov[rv.dataset.revert];put(id,{ov});render();return}
  if(e.target.id==='final'){const id=cur(),w=warnsOf(roleOf(id));if(w.length&&!e.target.dataset.sure){e.target.dataset.sure=1;e.target.textContent='Confirm: '+w.length+' flagged value(s) are right';setStatus('Check the red-outlined cells, then confirm.',true);return}
   put(id,{final:true,finalBy:me,finalAt:new Date().toISOString()});render()}
  if(e.target.id==='unlock'){put(cur(),{final:false,finalBy:null,finalAt:null});render()}});
-view.addEventListener('keydown',e=>{const td=e.target.closest&&e.target.closest('td[data-k]');if(td&&(e.key==='Enter'||e.key.length===1)&&!editing){e.preventDefault();edit(td)}});
+view.addEventListener('keydown',e=>{const td=e.target.matches&&e.target.matches('td[data-k]')?e.target:null;if(td&&td.isConnected&&(e.key==='Enter'||e.key.length===1)&&!editing){e.preventDefault();edit(td)}});
 view.addEventListener('input',e=>{if(e.target.id==='notes'){put('ceo',{notes:e.target.value})}});
-addEventListener('hashchange',()=>{editing=null;render()});
+addEventListener('hashchange',()=>{const k=location.hash.match(/^#k=([\w-]+)$/);if(k){try{localStorage.setItem('al_code',k[1])}catch(e){}location.replace(location.pathname);return}editing=null;if(!document.getElementById('app').hidden)render()});
 if(code&&me){document.getElementById('gname').value=me;start()}
 }
 </script>
