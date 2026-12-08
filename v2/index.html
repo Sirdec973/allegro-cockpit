@@ -1,0 +1,765 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Allegro · Team cockpit v2</title>
+<meta name="robots" content="noindex,nofollow">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%226%22 fill=%22%231d2bd8%22/%3E%3Ctext x=%2216%22 y=%2223%22 font-size=%2219%22 text-anchor=%22middle%22 fill=%22white%22 font-family=%22Georgia%22%3EA%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Spectral:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a newspaper graphics desk for a 7-person management team: status first, then each officer's own model.
+   IDEA: the decision binder passed round before each ExSim run: one tab per officer, a cover page with who is final.
+   PICTURE: the live spreadsheet itself, recomputed in the page; the cover is a status board of six models.
+   COLOUR and TYPE: white, ink #14110f, ultramarine #1d2bd8; inputs pale yellow as in the team's Excel files; red for checks. Spectral + Inter.
+   LAYOUT: sticky tab row, full-width grid with frozen row/column headers, change list beside it on wide screens. */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0d0e18);--ink:light-dark(#14110f,#ecebf3);--mute:light-dark(#5e6170,#9a9db0);--line:light-dark(#e2e3ea,#2a2c3d);--soft:light-dark(#f4f5f9,#161827);--acc:light-dark(#1d2bd8,#8b94ff);--bad:light-dark(#c2261d,#ff7b72);--ok:light-dark(#12805c,#4fd1a1);--inp:light-dark(#fff6d6,#3a3418);--chg:light-dark(#dfe3ff,#262c66)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Spectral,Georgia,serif;font-weight:600;line-height:1.1;text-wrap:balance;margin:0 0 .4em}
+h1{font-size:clamp(28px,4vw,40px)}h2{font-size:26px}h3{font-size:18px;margin-top:1.2em}
+.wrap{max-width:1400px;margin:0 auto;padding:0 max(3vw,14px)}
+header{padding:18px 0 6px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:end}
+.sub{color:var(--mute);font-size:14px}
+nav{position:sticky;top:0;z-index:20;background:var(--bg);border-bottom:1px solid var(--line)}
+nav .wrap{display:flex;gap:4px;overflow-x:auto;padding-top:6px;padding-bottom:6px}
+nav a{flex:none;padding:9px 13px;border-radius:8px;color:var(--ink);text-decoration:none;font-size:15px;white-space:nowrap}
+nav a.on{background:var(--acc);color:#fff}
+nav a .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-left:6px;background:var(--mute)}
+nav a .dot.fin{background:var(--ok)}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+main{padding:16px 0 60px}
+button,.btn{font:600 15px Inter,sans-serif;padding:10px 16px;border-radius:8px;border:0;background:var(--acc);color:#fff;cursor:pointer;min-height:44px}
+button.ghost{background:transparent;color:var(--acc);border:1px solid var(--acc)}
+button.small{min-height:32px;padding:4px 10px;font-size:13px}
+button:disabled{opacity:.45;cursor:default}
+.bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:8px 0 12px}
+.pill{display:inline-block;padding:3px 10px;border-radius:99px;font-size:13px;font-weight:600;background:var(--soft)}
+.pill.fin{background:var(--ok);color:#fff}.pill.warn{background:var(--bad);color:#fff}
+.sheets{display:flex;gap:6px;overflow-x:auto;padding:4px 0 10px}
+.sheets button{flex:none;background:var(--soft);color:var(--ink);font-weight:500;min-height:36px;padding:6px 12px}
+.sheets button.on{background:var(--ink);color:var(--bg)}
+.sheets button.hid{font-style:italic;color:var(--mute)}
+.cnt{font-size:12px;color:var(--acc);font-weight:600}.sheets button.on .cnt{color:inherit}
+.hint2{background:var(--inp);padding:10px 12px;border-radius:8px;font-size:14px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:18px}
+@media(max-width:1000px){.layout{grid-template-columns:minmax(0,1fr)}}
+.grid{overflow:auto;max-height:72vh;border:1px solid var(--line);border-radius:8px}
+.grid table{border-collapse:separate;border-spacing:0;font:13px/1.3 Inter,sans-serif}
+.grid th{position:sticky;top:0;background:var(--soft);color:var(--mute);font-weight:500;padding:4px 8px;border-bottom:1px solid var(--line);z-index:2}
+.grid td.rh{position:sticky;left:0;background:var(--soft);color:var(--mute);text-align:right;padding:4px 6px;z-index:1}
+.grid td{padding:4px 8px;border-bottom:1px solid var(--line);border-right:1px solid var(--line);white-space:nowrap;max-width:260px;overflow:hidden;text-overflow:ellipsis}
+.grid td.n{text-align:right;font-variant-numeric:tabular-nums}
+.grid td.in{background:var(--inp);cursor:text}
+.grid td.ch{background:var(--chg);font-weight:600}
+.grid td.wa{box-shadow:inset 0 0 0 2px var(--bad)}
+.grid td.er{color:var(--bad)}
+.grid td.lk{background:light-dark(#efe3ff,#3a2a5c);color:light-dark(#4b1f8f,#e2ccff)}
+.grid td.im{background:light-dark(#ffeedd,#4a3520)}
+.kpi td.up{color:var(--ok);font-weight:600}.kpi td.dn{color:var(--bad);font-weight:600}
+.flow{border:1px solid var(--line);border-radius:8px;padding:6px;overflow-x:auto}.flow svg{display:block;min-width:640px;width:100%;height:auto}
+.grid td input,.grid td select{font:13px Inter,sans-serif;width:110px;padding:2px 4px;border:1px solid var(--acc);border-radius:4px;background:var(--bg);color:var(--ink)}
+aside .box{border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin-bottom:12px}
+aside ul{list-style:none;padding:0;margin:0;font-size:14px}
+aside li{padding:6px 0;border-bottom:1px solid var(--line);display:flex;gap:8px;justify-content:space-between;align-items:center}
+aside li .w{color:var(--bad);font-size:12px;display:block}
+.status{font-size:13px;color:var(--mute)}
+.status.bad{color:var(--bad)}
+table.board{border-collapse:collapse;width:100%;font-size:15px}
+table.board th,table.board td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:left}
+table.board th{color:var(--mute);font-weight:500;font-size:13px}
+.gate{max-width:440px;margin:8vh auto;padding:0 16px}
+.gate label{display:block;margin:14px 0 4px;font-weight:500}
+.gate input{width:100%;font:16px Inter,sans-serif;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+.prog{height:6px;background:var(--soft);border-radius:3px;margin:14px 0}.prog i{display:block;height:100%;background:var(--acc);border-radius:3px;width:0;transition:width .3s}
+@media(prefers-reduced-motion:reduce){.prog i{transition:none}}
+textarea{width:100%;min-height:140px;font:15px/1.5 Inter,sans-serif;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--mute);margin:6px 0}
+.legend span::before{content:"";display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-2px;background:var(--sw)}
+@media(max-width:600px){table.board{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+.dk{background:#0d0f14;color:#eef1f6;border-radius:14px;padding:18px clamp(12px,2.5vw,28px);margin:-6px 0 0}
+.dk h2,.dk h3{color:#fff}.dk h3{margin-top:22px;font-size:20px;letter-spacing:.02em;text-transform:uppercase;font-family:Inter,sans-serif;color:#9fb3d1}
+.dk .sub,.dk p.sub{color:#a9b2c3}.dk a{color:#8fc1ff}
+.kt{width:100%;border-collapse:collapse;font-size:17px}.kt td{padding:10px 8px;border-bottom:1px solid #262b36;vertical-align:middle}
+.kt td.v{font:700 26px Inter,sans-serif;font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap;color:#fff}
+.kt td.k{font-weight:600}.kt td.t{color:#a9b2c3;font-size:15px}.kt td.l{width:22px}
+.kt .dot{display:inline-block;width:16px;height:16px;border-radius:50%;background:#4a5263}
+.kt .dot.g{background:#2ecc71}.kt .dot.a{background:#f5b324}.kt .dot.r{background:#ff4d4d}
+.hero{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin:10px 0 6px}
+.hc{background:#191919;border-radius:12px;padding:14px 16px;border-top:5px solid #474747}.hc.g{border-top-color:#0aac23}.hc.a{border-top-color:#fbb315}.hc.r{border-top-color:#dc3c3d}
+.hc .k{color:#9c9c9c;font-size:15px;font-weight:600}.hc .v{font:700 clamp(30px,3.4vw,44px)/1.1 Inter,sans-serif;color:#efefef;font-variant-numeric:tabular-nums;margin:6px 0}
+.hc .s{font-size:14px;color:#efefef;display:flex;align-items:center;gap:6px;flex-wrap:wrap}.hc .s i{font-style:normal;font-weight:700;width:20px;height:20px;border-radius:50%;display:inline-grid;place-items:center;font-size:12px;color:#0b0b0b}
+.hc.g .s i{background:#0aac23;color:#fff}.hc.a .s i{background:#fbb315}.hc.r .s i{background:#dc3c3d;color:#fff}
+.hc .bar{height:8px;background:#303030;border-radius:4px;margin-top:8px;position:relative}.hc .bar b{position:absolute;left:0;top:0;bottom:0;border-radius:4px}.hc .bar u{position:absolute;top:-4px;bottom:-4px;width:2px;background:#efefef}
+.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr));gap:12px;margin-top:12px}
+.ch{background:#191919;border-radius:12px;padding:14px 16px}.ch h4{margin:0 0 2px;font:700 17px Inter,sans-serif;color:#efefef}.ch .sub{font-size:13px;margin:0 0 6px}
+.ch svg{width:100%;height:auto;display:block}.ch svg text{font:13px Inter,sans-serif;fill:#9c9c9c}.ch svg text.vl{fill:#efefef;font-weight:600}
+.lg{display:flex;gap:14px;font-size:13px;color:#9c9c9c;margin:2px 0 4px}.lg span::before{content:'';display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px;background:var(--c)}
+.scn{background:#191919;border-radius:12px;padding:14px 16px;margin-top:12px}.scn input{font:16px Inter,sans-serif;padding:9px 12px;border-radius:8px;border:1px solid #474747;background:#0b0b0b;color:#efefef;min-width:220px}
+.scn table{width:100%;border-collapse:collapse;margin-top:10px;font-size:15px}.scn td,.scn th{padding:7px 8px;border-bottom:1px solid #303030;text-align:right;color:#efefef}.scn td:first-child,.scn th:first-child{text-align:left}.scn th{color:#9c9c9c;font-weight:600}
+.scn td input{font:14px Inter,sans-serif;padding:5px 8px;min-width:0}
+.scn td.best{color:#53c556;font-weight:700}.scn td.worst{color:#eb6263}
+.dk .bd{display:inline-block;width:22px;height:22px;border-radius:50%}.dk .bd.g{background:#2ecc71}.dk .bd.a{background:#f5b324}.dk .bd.r{background:#ff4d4d}
+.dk .big{display:flex;gap:26px;flex-wrap:wrap;font:700 30px Inter,sans-serif;margin:6px 0 4px}.dk .big span{display:flex;align-items:center;gap:10px}
+.dk ul.alerts li{background:#1a1e27;color:#fff;font-size:17px;border-left-color:#ff4d4d}.dk ul.alerts li.info{border-left-color:#8fc1ff}.dk ul.alerts li.ok{border-left-color:#2ecc71}
+.dk table.lk td,.dk table.lk th{border-color:#262b36;color:#eef1f6;font-size:15px}.dk .pill{background:#262b36;color:#fff}.dk .pill.fin{background:#1f8f4e}
+@media(max-width:640px){.kt td.t{display:none}.kt td.v{font-size:22px}}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px;margin:8px 0 14px}
+.tile{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:#fff}
+.tile .k{font-size:13px;color:var(--mute)}.tile .v{font:600 22px Inter,sans-serif;font-variant-numeric:tabular-nums}
+.tile .d{font-size:13px;font-variant-numeric:tabular-nums}.tile .d.up{color:var(--ok)}.tile .d.dn{color:var(--bad)}
+.tile.bad{border-color:var(--bad)}
+.tile.r{border-left:6px solid var(--bad)}.tile.a{border-left:6px solid #d99a1e}.tile.g{border-left:6px solid var(--ok)}.tile.n{border-left:6px solid var(--line)}
+.tile .t{font-size:12px;color:var(--mute)}
+.lights{display:flex;gap:14px;flex-wrap:wrap;margin:4px 0 10px;font-weight:600}.lights span b{font-size:20px}
+ul.alerts{list-style:none;padding:0;margin:6px 0}ul.alerts li{padding:6px 10px;border-left:4px solid var(--bad);background:#fff;margin:4px 0;border-radius:4px}
+ul.alerts li.info{border-color:var(--acc)}ul.alerts li.ok{border-color:var(--ok)}
+table.lk td,table.lk th{padding:4px 8px;font-size:14px;text-align:left;border-bottom:1px solid var(--line)}
+</style>
+</head>
+<body>
+<div id="gate" class="gate">
+  <h1>Allegro · team cockpit</h1>
+  <p class="sub">One place for every officer's decisions, computed by their own model.</p>
+  <form id="gf">
+    <div id="codebox"><label for="gcode">Team code</label><input id="gcode" autocomplete="off"><p class="sub">Open the link shared by Cédric: it carries the code.</p></div>
+    <label for="gname">Who are you?</label><select id="gname" required style="width:100%;font:16px Inter,sans-serif;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)"><option value="">Choose your name</option><option>Cédric</option><option>Alejandro</option><option>Katie</option><option>Guilherme</option><option>Vanessa</option><option>Pushpit</option><option>Giwon</option></select>
+    <p id="gerr" class="status bad"></p>
+    <div class="prog" id="gprog" hidden><i></i></div>
+    <button type="submit" id="gbtn">Open</button>
+  </form>
+</div>
+<div id="app" hidden>
+<header class="wrap"><div><h1>Allegro · team cockpit</h1><p class="sub">v2 · each officer enters their ExSim decisions in the ExSim order; their own model computes behind and the impacts update for everyone. <span id="sync"></span></p></div><div class="sub" id="me"></div></header>
+<nav><div class="wrap" id="tabs"></div></nav>
+<main class="wrap" id="view"></main>
+</div>
+<script src="../lib/hyperformula.full.min.js"></script>
+<script src="../engine.js"></script>
+<script>
+{
+const URL_='https://wtvnobkjcillsdowpbcp.supabase.co',KEY='sb_publishable_wShcY8st_Ft0aau1OXW6ug_IdXCTZP2';
+const ROLES=[
+ {id:'cfo',who:'Alejandro',t:'CFO',model:'finance',start:'Jugar',dash:'Panel'},
+ {id:'cmo',who:'Katie',t:'CMO',model:'marketing',start:'Scenario 1 Expand',dash:'Scenario 1 Expand'},
+ {id:'coo',who:'Guilherme',t:'COO',model:'coo',start:'Dashboard',dash:'Dashboard'},
+ {id:'proc',who:'Giwon',t:'Procurement & Controller',model:'procurement',start:'4. (O) Procurement Output',dash:'4. (O) Procurement Output'},
+ {id:'clo',who:'Vanessa',t:'CLO',model:'logistics',start:'Decisions',dash:'Summary'},
+ {id:'cpo',who:'Pushpit',t:'CPO & CSO',model:'cpo_cso',start:'Dashboard',dash:'Dashboard'}];
+const E=window.AllegroEngine;
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let code='',me='',S={roles:{},log:[]},M={},busy=false,pend={},timer=null,sheetOf={},editing=null,excl=null,impacts=null;
+// Links between models: source cells -> target cells (row-major, same count); kind 'sum' adds the source range into one cell
+const LINKS=[
+ {id:'L1',from:'cmo',to:'coo',l:'Demand by region',src:'marketing|Scenario 1 Expand!I3:I7',dst:'coo|Assumptions!B39:B43'},
+ {id:'L2',from:'cmo',to:'clo',l:'Demand by region',src:'marketing|Scenario 1 Expand!I3:I7',dst:'logistics|Inputs!C5:C9'},
+ {id:'L3',from:'cmo',to:'clo',l:'Price by region',src:'marketing|Scenario 1 Expand!N3:N7',dst:'logistics|Inputs!H5:H9'},
+ {id:'L4',from:'cmo',to:'cfo',l:'All marketing decisions',src:'marketing|Scenario 1 Expand!A3:AA100',dst:'finance|Dec_Marketing!A3:AA100',onlyInputs:1},
+ {id:'L5',from:'coo',to:'clo',l:'Output per fortnight, Center',src:'coo|Production!W4:W11',dst:'logistics|Inputs!C38:J38'},
+ {id:'L6',from:'coo',to:'clo',l:'Output per fortnight, West',src:'coo|Production!W12:W19',dst:'logistics|Inputs!C39:J39'},
+ {id:'L6b',from:'coo',to:'clo',l:'Output per fortnight, North/East/South (COO has no plant there: 0)',src:'coo|Production!W4:W19',dst:'logistics|Inputs!C40:J42',fn:()=>Array(24).fill(0)},
+ {id:'L7',from:'coo',to:'proc',l:'Planned output, Center',src:'coo|Production!W4:W11',dst:'procurement|2. (I) Pieces BoM+Planning!B3',kind:'sum'},
+ {id:'L8',from:'coo',to:'proc',l:'Planned output, West',src:'coo|Production!W12:W19',dst:'procurement|2. (I) Pieces BoM+Planning!B4',kind:'sum'},
+ {id:'L9',from:'clo',to:'cfo',l:'Warehouse modules',src:'logistics|Upload!B3:B7',dst:'finance|Dec_Logistics!B3:B7'},
+ {id:'L10',from:'clo',to:'cfo',l:'Shipments',src:'logistics|Upload!D3:I30',dst:'finance|Dec_Logistics!D3:I30'},
+ {id:'L11',from:'proc',to:'cfo',l:'Parts orders',src:'procurement|4. (O) Procurement Output!E3:L32',dst:'finance|Dec_Procurement!D3:K32'},
+ {id:'L12',from:'proc',to:'cfo',l:'Pieces orders',src:'procurement|4. (O) Procurement Output!V3:V32',dst:'finance|Dec_Procurement!U3:U32'},
+ {id:'L13',from:'cpo',to:'cfo',l:'Salaries by zone',src:'cpo_cso|CPO_Workforce!B28:F28',dst:'finance|Dec_People!B3:B7'},
+ {id:'L14',from:'cmo',to:'cfo',l:'Product improvements (features)',src:'marketing|Innovation!C3:C16',dst:'finance|Dec_Innovation!C3:C16'},
+ {id:'L15',from:'coo',to:'cfo',l:'Plant modules (current, buy, sell)',src:'coo|Capacity & Layout!B42:D43',dst:'finance|Dec_Production!B3:D4'},
+ {id:'L16',from:'coo',to:'cfo',l:'Machines per section, Center',src:'coo|Capacity & Layout!F17:F23',dst:'finance|Dec_Production!AG3:AG9'},
+ {id:'L17',from:'coo',to:'cfo',l:'Workers per section, Center',src:'coo|Capacity & Layout!H17:H24',dst:'finance|Dec_Production!AH3:AH10'},
+ {id:'L18',from:'coo',to:'cfo',l:'Machines per section, West',src:'coo|Capacity & Layout!F25:F31',dst:'finance|Dec_Production!AG11:AG17'},
+ {id:'L19',from:'coo',to:'cfo',l:'Workers per section, West',src:'coo|Capacity & Layout!H25:H32',dst:'finance|Dec_Production!AH11:AH18'},
+ {id:'L20',from:'coo',to:'cfo',l:'Production target per section, Center',src:'coo|Production!D4,H4,L4,P4,T4',dst:'finance|Dec_Production!I4:I8'},
+ {id:'L21',from:'coo',to:'cfo',l:'Production target per section, West',src:'coo|Production!D12,H12,L12,P12,T12',dst:'finance|Dec_Production!I9:I13'},
+ ...['E','I','M','Q','U'].flatMap((c,i)=>[
+  {id:'L22'+c,from:'coo',to:'cfo',l:'Overtime by fortnight, Center S'+(i+1),src:`coo|Production!${c}4:${c}11`,dst:`finance|Dec_Production!J${4+i}:Q${4+i}`,map:v=>v===1||v==='1'?'Y':'N',inv:v=>v==='Y'?1:0},
+  {id:'L23'+c,from:'coo',to:'cfo',l:'Overtime by fortnight, West S'+(i+1),src:`coo|Production!${c}12:${c}19`,dst:`finance|Dec_Production!J${9+i}:Q${9+i}`,map:v=>v===1||v==='1'?'Y':'N',inv:v=>v==='Y'?1:0}]),
+ {id:'L24',from:'cpo',to:'cfo',l:'New solar panels',src:'cpo_cso|CSO_Abatement!B6',dst:'finance|Dec_ESG!B3'},
+ {id:'L25',from:'cpo',to:'cfo',l:'New trees (groups of 80)',src:'cpo_cso|CSO_Abatement!B9',dst:'finance|Dec_ESG!B4'},
+ {id:'L26',from:'cpo',to:'cfo',l:'Green electricity (%)',src:'cpo_cso|CSO_Abatement!B7',dst:'finance|Dec_ESG!B5',map:v=>typeof v==='number'?Math.round(v*1000)/10:v,inv:v=>typeof v==='number'?v/100:v},
+ {id:'L27',from:'cpo',to:'cfo',l:'CO2 credits by commitment',src:'cpo_cso|CSO_Abatement!B10:B11',dst:'finance|Dec_ESG!B6:B8',fn:([q,h])=>{const o=[0,0,0];const i=Math.max(1,Math.min(3,Math.round(+h||1)))-1;o[i]=+q||0;return o}},
+ {id:'L28',from:'coo',to:'cpo',l:'Machines per section, Center',src:'coo|Capacity & Layout!F17:F23',dst:'cpo_cso|CPO_Workforce!B6:B12'},
+ {id:'L29',from:'coo',to:'cpo',l:'Machines per section, West',src:'coo|Capacity & Layout!F25:F31',dst:'cpo_cso|CPO_Workforce!C6:C12'},
+ {id:'L30',from:'coo',to:'cpo',l:'Assembly crews (3 workers each), Center',src:'coo|Capacity & Layout!F24',dst:'cpo_cso|CPO_Workforce!B13',map:v=>typeof v==='number'?Math.round(v/3):v},
+ {id:'L31',from:'coo',to:'cpo',l:'Assembly crews (3 workers each), West',src:'coo|Capacity & Layout!F32',dst:'cpo_cso|CPO_Workforce!C13',map:v=>typeof v==='number'?Math.round(v/3):v},
+ {id:'L32',from:'coo',to:'cpo',l:'Overtime fortnights, Center',src:'coo|Production!E4:U11',dst:'cpo_cso|CPO_Workforce!B30',fn:otCount},
+ {id:'L33',from:'coo',to:'cpo',l:'Overtime fortnights, West',src:'coo|Production!E12:U19',dst:'cpo_cso|CPO_Workforce!C30',fn:otCount},
+ {id:'L34',from:'coo',to:'cpo',l:'Units produced, Center (CO2)',src:'coo|Production!W4:W11',dst:'cpo_cso|CSO_Emissions!B6',kind:'sum'},
+ {id:'L35',from:'coo',to:'cpo',l:'Units produced, West (CO2)',src:'coo|Production!W12:W19',dst:'cpo_cso|CSO_Emissions!C6',kind:'sum'},
+ {id:'L36',from:'coo',to:'cpo',l:'Plant modules built (CO2)',src:'coo|Capacity & Layout!C42:C43',dst:'cpo_cso|CSO_Emissions!B43',kind:'sum'},
+ {id:'L37',from:'proc',to:'cpo',l:'Parts A and B bought per supplier, in units (CO2)',src:'procurement|4. (O) Procurement Output!B3:C32,E3:L32',dst:'cpo_cso|CSO_Emissions!B22:D23',fn:partsUnits},
+ {id:'L38',from:'clo',to:'cpo',l:'Shipments by route and mode (CO2)',src:'logistics|Upload!E3:I30',dst:'cpo_cso|CSO_Emissions!A48:C59',fn:shipRoutes},
+ {id:'L39',from:'cmo',to:'cpo',l:'Product improvements active (CO2 per unit)',src:'marketing|Innovation!C3:C16',dst:'cpo_cso|CSO_Emissions!B27:B40'},
+ {id:'L40',from:'cpo',to:'cfo',l:'Social benefits (days off, training, health & safety, union reps, hours cut, profit sharing, health insurance)',src:'cpo_cso|CPO_Benefits!B12:B18',dst:'finance|Dec_People!F3:F9',
+  fn:([days,train,hs,ins,union,hours,profit])=>{const pc=v=>typeof v==='number'?Math.round(v*10000)/100:(v||0),n=v=>typeof v==='number'?v:(v||0);return [n(days),pc(train),pc(hs),n(union),n(hours),pc(profit),pc(ins)]}},
+ {id:'L41',from:'cpo',to:'cfo',l:'CO2 credit prices by commitment (CFO file had 0)',src:'cpo_cso|Parameters!B126:B128',dst:'finance|Supuestos!C12:C14'},
+ {id:'L42',from:'cpo',to:'coo',l:'Productivity factor (Worker Balance report), used only where the COO left it empty',src:'cpo_cso|CPO_Workforce!B50:C50',dst:'coo|Assumptions!I39:I40',ifEmpty:1},
+ {id:'L43',from:'cmo',to:'cpo',l:'Salespeople, total headcount',src:'marketing|Scenario 1 Expand!S3:S7',dst:'cpo_cso|CPO_Workforce!B60',kind:'sum'}];
+// helpers for links that reshape data
+function otCount(sv){let n=0;for(let r=0;r<8;r++){if([0,4,8,12,16].some(o=>{const v=sv[r*17+o];return v===1||v==='1'}))n++}return [n]}
+function partsUnits(sv){const lab=sv.slice(0,60),q=sv.slice(60),SUP=['Supplier A','Supplier B','Supplier C'],SZ={'Part A':30,'Part B':12},o=[0,0,0,0,0,0];
+ for(let r=0;r<30;r++){const su=SUP.indexOf(lab[r*2]),pa=lab[r*2+1];if(su<0||!SZ[pa])continue;let b=0;for(let f=0;f<8;f++){const v=q[r*8+f];if(typeof v==='number')b+=v}o[(pa==='Part A'?0:3)+su]+=b*SZ[pa]}return o}
+const CSO_ROUTES=['Center-West','Center-North','Center-East','Center-South','West-North','West-East','West-South','North-East','North-South','East-South'];
+function shipRoutes(sv){const agg={};for(let r=0;r<28;r++){const [o,d,mat,tr,q]=sv.slice(r*5,r*5+5);if(!o||!d||typeof q!=='number'||!q)continue;
+  let rt=o+'-'+d;if(!CSO_ROUTES.includes(rt))rt=d+'-'+o;if(!CSO_ROUTES.includes(rt))continue;const md=tr==='Airplane'?'Air':tr;const k=rt+'|'+md;agg[k]=(agg[k]||0)+q}
+ const out=[];Object.entries(agg).slice(0,12).forEach(([k,q])=>{const [rt,md]=k.split('|');out.push(rt,md,q)});while(out.length<36)out.push(null);return out}
+// Key results read from each model (dir: +1 = higher is better)
+const KPIS=[
+ {r:'cfo',m:'finance',f:'Panel!B8',l:'Lowest cash in the period',dir:1,money:1},
+ {r:'cfo',m:'finance',f:'Panel!B7',l:'Emergency loan',dir:-1,money:1},
+ {r:'cfo',m:'finance',f:'Panel!B22',l:'Net sales',dir:1,money:1},
+ {r:'cfo',m:'finance',f:'Panel!B24',l:'Net profit',dir:1,money:1},
+ {r:'coo',m:'coo',f:'Dashboard!D5',l:'Section 5 output (units)',dir:1},
+ {r:'coo',m:'coo',f:'Dashboard!J5',l:'Lost sales, COO view (units)',dir:-1},
+ {r:'coo',m:'coo',f:'Dashboard!D9',l:'Lowest projected cash, COO view',dir:1,money:1},
+ {r:'clo',m:'logistics',f:'sum:Summary!C15:C19',l:'Lost sales P7, CLO view (units)',dir:-1},
+ {r:'clo',m:'logistics',f:'sum:Summary!C20:C24',l:'Units thrown away P7',dir:-1},
+ {r:'proc',m:'procurement',f:'2. (I) Pieces BoM+Planning!O9',l:'Pieces cost',dir:-1,money:1},
+ {r:'cpo',m:'cpo_cso',f:'Dashboard!B11',l:'Total people cost',dir:-1,money:1},
+ {r:'cpo',m:'cpo_cso',f:'Dashboard!E8',l:'Net CO2 (kg)',dir:-1}];
+try{code=localStorage.getItem('al_code')||'';me=localStorage.getItem('al_me')||''}catch(e){}
+const hk=location.hash.match(/^#k=([\w-]+)$/);if(hk){code=hk[1];try{localStorage.setItem('al_code',code)}catch(e){}history.replaceState(null,'',location.pathname)}
+if(code)document.getElementById('codebox').hidden=true;
+async function rpc(fn,body){const r=await fetch(URL_+'/rest/v1/rpc/'+fn,{method:'POST',headers:{apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify(body)});const j=await r.json().catch(()=>null);if(!r.ok)throw new Error((j&&j.message)||('HTTP '+r.status));return j}
+async function decrypt(buf){
+ const b=new Uint8Array(buf),salt=b.slice(0,16),iv=b.slice(16,28),ct=b.slice(28);
+ const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(code),'PBKDF2',false,['deriveKey']);
+ const key=await crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:150000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['decrypt']);
+ const gz=await crypto.subtle.decrypt({name:'AES-GCM',iv},key,ct);
+ const txt=await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).text();return JSON.parse(txt)}
+async function loadModel(id){
+ const r=await fetch('../models/'+id+'.bin',{cache:'no-cache'});if(!r.ok)throw new Error('model file '+id+' missing');
+ const data=await decrypt(await r.arrayBuffer());
+ const {hf}=E.build(data);
+ const inp=new Set(data.inp),pct=new Set(data.pct);
+ const nIn={};for(const k of data.inp){const sh=k.slice(0,k.lastIndexOf('!'));nIn[sh]=(nIn[sh]||0)+1}
+ const base={};for(const n of Object.keys(data.sheets)){const sid=hf.getSheetId(n);base[n]=hf.getSheetValues(sid)}
+ M[id]={data,hf,inp,pct,dv:data.dv||{},applied:{},nIn,base,linked:{}};return M[id]}
+function cellsOf(spec){const [mid,ref]=spec.split('|');const i=ref.lastIndexOf('!');const sh=ref.slice(0,i),out=[];
+ for(const part of ref.slice(i+1).split(',')){const [a,b]=part.split(':');const A=a.match(/([A-Z]+)(\d+)/),B=(b||a).match(/([A-Z]+)(\d+)/);
+  for(let r=+A[2]-1;r<=+B[2]-1;r++)for(let c=E.col2n(A[1]);c<=E.col2n(B[1]);c++)out.push(sh+'!'+r+','+c)}return {mid,keys:out}}
+function val(m,k){const p=split(k);const v=m.hf.getCellValue({sheet:m.hf.getSheetId(p.s),row:p.r,col:p.c});return v&&typeof v==='object'&&v.type?null:(v===''?null:v)}
+function applyLinks(){
+ const want={};
+ for(const L of LINKS){const S_=cellsOf(L.src),D=cellsOf(L.dst),sm=M[S_.mid],dm=M[D.mid];if(!sm||!dm)continue;
+  // a source that is still empty or all zero (model not filled yet) does not overwrite the target's own values
+  const sv=S_.keys.map(k=>val(sm,k));L.idle=!sv.some(v=>v!==null&&v!==0&&v!=='');if(L.idle&&!L.onlyInputs)continue;
+  if(L.kind==='sum'){let t=0;for(const v of sv)if(typeof v==='number')t+=v;(want[D.mid]=want[D.mid]||{})[D.keys[0]]={v:t,L}}
+  else if(L.fn){L.fn(sv).forEach((v,i)=>{if(D.keys[i])(want[D.mid]=want[D.mid]||{})[D.keys[i]]={v,L}})}
+  else S_.keys.forEach((k,i)=>{const dk=D.keys[i];if(!dk)return;if(L.onlyInputs&&!dm.inp.has(dk))return;if(L.ifEmpty){const own=ROLES.find(R=>R.model===D.mid);if(orig(dm,dk)!=null||(own&&dk in roleState(own.id).ov))return}let v=val(sm,k);if(L.map)v=L.map(v);if(L.onlyInputs&&v==null&&orig(sm,k)==null)return;(want[D.mid]=want[D.mid]||{})[dk]={v,L}})
+  // write this link's targets now so that downstream links read fresh values
+  const w=want[D.mid]||{},hf=dm.hf;hf.batch(()=>{for(const dk of D.keys){const x=w[dk];if(!x||x.L!==L)continue;if(dm.linked[dk]&&dm.linked[dk].v===x.v)continue;const p=split(dk);hf.setCellContents({sheet:hf.getSheetId(p.s),row:p.r,col:p.c},[[x.v]]);dm.linked[dk]={v:x.v,L}}})}
+ for(const mid in M){const m=M[mid],w=want[mid]||{};const own=ROLES.find(R=>R.model===mid),ov=own?roleState(own.id).ov:{};for(const k in m.linked)if(!w[k]){const p=split(k),u=k in ov;m.hf.setCellContents({sheet:m.hf.getSheetId(p.s),row:p.r,col:p.c},[[u?ov[k]:orig(m,k)]]);delete m.linked[k];if(u)m.applied[k]=ov[k];else delete m.applied[k]}}}
+// two passes: a link can unblock another (e.g. CPO productivity -> COO output -> CLO)
+function recompute(){ROLES.forEach(applyRole);applyLinks();applyLinks();applyX()}
+function kpiVal(K){const m=M[K.m];if(!m)return null;let f=K.f,sum=false;if(f.startsWith('sum:')){sum=true;f=f.slice(4)}
+ const {keys}=cellsOf(K.m+'|'+f);let t=0;for(const k of keys){const v=val(m,k);if(typeof v==='number')t+=v;else if(!sum)return v}return t}
+function kpiBase(K){const m=M[K.m];if(!m)return null;let f=K.f,sum=false;if(f.startsWith('sum:')){sum=true;f=f.slice(4)}
+ const {keys}=cellsOf(K.m+'|'+f);let t=0;for(const k of keys){const p=split(k);const v=(m.base[p.s][p.r]||[])[p.c];if(typeof v==='number')t+=v;else if(!sum)return v}return t}
+function computeImpacts(){const now=KPIS.map(kpiVal),res={};
+ for(const R of ROLES){if(!Object.keys(roleState(R.id).ov).length)continue;excl=R.id;recompute();res[R.id]=KPIS.map((K,i)=>{const w=kpiVal(K);return typeof now[i]==='number'&&typeof w==='number'?now[i]-w:null})}
+ excl=null;recompute();impacts={at:Date.now(),res}}
+// key = "Sheet!r,c" (0-based)
+const split=k=>{const i=k.lastIndexOf('!');const [r,c]=k.slice(i+1).split(',').map(Number);return {s:k.slice(0,i),r,c}};
+const a1=k=>{const p=split(k);return p.s+'!'+E.n2col(p.c)+(p.r+1)};
+const orig=(m,k)=>{const p=split(k);const row=m.data.sheets[p.s][p.r];return row?row[p.c]:null};
+function roleState(id){const v=pend[id]||S.roles[id]?.v||{};return {ov:id===excl?{}:(v.ov||{}),x:id===excl?{}:(v.x||{}),snap:v.snap,final:!!v.final,finalBy:v.finalBy,finalAt:v.finalAt,notes:v.notes||'',buf:v.buf,obl:v.obl}}
+function applyRole(R){
+ const m=M[R.model];if(!m)return;const ov=roleState(R.id).ov,hf=m.hf;
+ hf.batch(()=>{for(const k in m.applied)if(!(k in ov)){const p=split(k);hf.setCellContents({sheet:hf.getSheetId(p.s),row:p.r,col:p.c},[[orig(m,k)]]);delete m.applied[k]}
+  for(const k in ov){if(m.applied[k]===ov[k])continue;const p=split(k);const sid=hf.getSheetId(p.s);if(sid===undefined)continue;hf.setCellContents({sheet:sid,row:p.r,col:p.c},[[ov[k]]]);m.applied[k]=ov[k]}})}
+function fmt(m,k,v){
+ if(v==null)return '';if(typeof v==='object'&&v.type)return v.value||'#ERR';if(typeof v==='boolean')return v?'TRUE':'FALSE';
+ if(typeof v==='number'){if(m.pct.has(k))return (v*100).toLocaleString('en-US',{maximumFractionDigits:1})+'%';const a=Math.abs(v);
+  if(a>=1000)return v.toLocaleString('en-US',{maximumFractionDigits:0});if(Number.isInteger(v))return String(v);return v.toLocaleString('en-US',{maximumFractionDigits:a<1?3:2})}
+ return String(v)}
+// Typo guard: compare a new value with the model's original
+function check(m,k,v){
+ const o=orig(m,k);if(typeof v!=='number'||typeof o!=='number'||o===0)return '';
+ if(Math.sign(v)!==Math.sign(o)&&v!==0)return 'sign flipped vs model ('+fmt(m,k,o)+')';
+ const r=Math.abs(v/o);if(r>=5||r<=0.2)return '×'+(r>=1?r.toFixed(1):(1/r).toFixed(1)+' smaller')+' vs model ('+fmt(m,k,o)+'): typo?';
+ if(m.pct.has(k)&&Math.abs(o)<=1&&Math.abs(v)>1.5)return 'percentage cell: type 15% or 0.15, not 15';return ''}
+function parseIn(m,k,raw){
+ raw=String(raw).trim();const o=orig(m,k);if(raw==='')return {v:null};
+ if(m.dv[k]){const opt=m.dv[k].find(x=>x.toLowerCase()===raw.toLowerCase());return opt?{v:opt}:{err:'choose one of: '+m.dv[k].join(', ')}}
+ let t=raw.replace(/[\s,$]/g,'');let pc=false;if(t.endsWith('%')){pc=true;t=t.slice(0,-1)}
+ if(/^[-+]?\d*\.?\d+(e[-+]?\d+)?$/i.test(t)){let v=+t;if(pc)v/=100;return {v}}
+ if(typeof o==='number')return {err:'number expected'};
+ if(raw.startsWith('='))return {err:'formulas cannot be typed here'};return {v:raw}}
+const roleOf=id=>ROLES.find(r=>r.id===id);
+function cur(){const h=location.hash.slice(1);return ['ceodash','dash','exsim','results','overview',...ROLES.map(r=>r.id)].includes(h)?h:'ceodash'}
+function tabs(){const c=cur();document.getElementById('tabs').innerHTML=[`<a href="#ceodash" class="${c==='ceodash'?'on':''}">CEO dashboard</a>`,`<a href="#dash" class="${c==='dash'?'on':''}">Team activity</a>`,`<a href="#exsim" class="${c==='exsim'?'on':''}">ExSim decisions</a>`,`<a href="#results" class="${c==='results'?'on':''}">Results vs model</a>`,`<a href="#overview" class="${c==='overview'?'on':''}">Overview</a>`,...ROLES.map(R=>`<a href="#${R.id}" class="${c===R.id?'on':''}">${esc(R.t)} · ${esc(R.who)}<span class="dot ${roleState(R.id).final?'fin':''}"></span></a>`)].join('')}
+function warnsOf(R){const m=M[R.model];if(!m)return [];const ov=roleState(R.id).ov;return Object.keys(ov).map(k=>[k,check(m,k,ov[k])]).filter(x=>x[1])}
+function when(t){return t?new Date(t).toLocaleString('en-GB',{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):''}
+const num=v=>typeof v==='number'&&isFinite(v);
+function fmtK(K,v){if(!num(v))return v==null?'–':String(v);const a=Math.abs(v);if(K.money)return (v<0?'−':'')+'$'+(a>=1e6?(a/1e6).toFixed(2)+'M':a>=1e3?Math.round(a/1e3)+'k':Math.round(a));return Math.round(v).toLocaleString('en-US')}
+// CEO dashboard: company health from the linked models (CFO model = company view)
+const cv=(mid,ref)=>{const m=M[mid];if(!m)return null;try{const v=m.hf.getCellValue(E.addr(m.hf,ref));return v&&v.type?null:v}catch(e){return null}};
+const ST={PELIGRO:'r',VIGILAR:'a',OK:'g'};
+const fv=(v,f)=>{if(v==null||v==='')return '–';if(typeof v!=='number')return String(v);const a=Math.abs(v);
+ if(f==='$')return (v<0?'−':'')+'$'+(a>=1e6?(a/1e6).toFixed(2)+'M':a>=1e3?Math.round(a/1e3)+'k':Math.round(a));
+ if(f==='%')return (v*100).toFixed(1)+'%';if(f==='x')return v.toFixed(2)+'×';if(f==='d')return Math.round(v)+' days';return (a>=1000?Math.round(v):Math.round(v*100)/100).toLocaleString('en-US')};
+const CEOK=[
+ ['Cash',[
+  {l:'Emergency loan',m:'finance',f:'Panel!B7',fmt:'$',st:'Panel!C7',t:'Target: 0 (costs 30%)',r:'cfo'},
+  {l:'Lowest cash in the period',m:'finance',f:'Panel!B8',fmt:'$',st:'Panel!C8',t:'Red below 0 (CFO model thresholds)',r:'cfo'},
+  {l:'When cash is lowest',m:'finance',f:'Panel!B9',t:'t0 or fortnight',r:'cfo'},
+  {l:'t0 coverage (opening cash / t0 payments)',m:'finance',f:'Panel!B10',fmt:'x',st:'Panel!C10',t:'Target ≥ 1',r:'cfo'},
+  {l:'Peak use of the credit line',m:'finance',f:'Panel!B11',fmt:'%',st:'Panel!C11',t:'Limit $250k; keep < 100%',r:'cfo'},
+  {l:'Credit line at close',m:'finance',f:'Panel!B12',fmt:'$',t:'Ideal 0 (10% interest)',r:'cfo'},
+  {l:'Liquidity at close',m:'finance',f:'Panel!B13',fmt:'$',st:'Panel!C13',t:'Target ≥ $150k for next t0',r:'cfo'}]],
+ ['Profitability',[
+  {l:'Net sales',m:'finance',f:'Panel!B22',fmt:'$',r:'cmo'},
+  {l:'Gross margin',calc:()=>{const a=cv('finance','PyG!C10'),b=cv('finance','PyG!C8');return b?a/b:null},fmt:'%',r:'coo'},
+  {l:'EBITDA margin',m:'finance',f:'Panel!B23',fmt:'%',st:'Panel!C23',t:'P6: 21.9%; danger < 5%',r:'cfo'},
+  {l:'Net profit',m:'finance',f:'Panel!B24',fmt:'$',st:'Panel!C24',t:'Target > 0',r:'cfo'},
+  {l:'Net margin',calc:()=>{const a=cv('finance','Panel!B24'),b=cv('finance','Panel!B22');return b?a/b:null},fmt:'%',rule:v=>v>=0.06?'g':v>=0?'a':'r',t:'Target ≥ 6%',r:'cfo'},
+  {l:'Financial costs / sales',m:'finance',f:'Panel!B25',fmt:'%',st:'Panel!C25',t:'P6: 3.8%; danger > 6%',r:'cfo'}]],
+ ['Operations and stock',[
+  {l:'Units sold',m:'finance',f:'PyG!C5',r:'cmo'},
+  {l:'Lost sales (units)',m:'finance',f:'Panel!B15',st:'Panel!C15',t:'Target 0 (lost demand cuts next share)',r:'coo'},
+  {l:'Units thrown away (warehouse full)',m:'finance',f:'Panel!B16',st:'Panel!C16',t:'Target 0',r:'clo'},
+  {l:'Parts short in a fortnight?',m:'finance',f:'Panel!B17',st:'Panel!C17',t:'Must be OK',r:'proc'},
+  {l:'Production plan feasible?',m:'finance',f:'Panel!B18',st:'Panel!C18',t:'Must be OK',r:'coo'},
+  {l:'Plant modules missing',m:'finance',f:'Panel!B20',st:'Panel!C20',t:'Target 0',r:'coo'},
+  {l:'Section 5 output, COO model (units)',m:'coo',f:'Dashboard!D5',r:'coo'},
+  {l:'Bottleneck, Center (CPO model)',m:'cpo_cso',f:'Dashboard!B14',r:'cpo'},
+  {l:'Cash cycle',m:'finance',f:'Panel!B29',fmt:'d',t:'Lower is better (stock turns)',r:'cfo'},
+  {l:'Operating working capital',m:'finance',f:'Panel!B28',fmt:'$',t:'Customers + stock − suppliers',r:'cfo'}]],
+ ['Solvency (what the bank sees)',[
+  {l:'Net debt / annual EBITDA',m:'finance',f:'Panel!B26',fmt:'x',st:'Panel!C26',t:'Danger > 3×',r:'cfo'},
+  {l:'Interest cover (EBITDA / interest)',m:'finance',f:'Panel!B27',fmt:'x',st:'Panel!C27',t:'Danger < 2×',r:'cfo'},
+  {l:'Balance sheet balances',m:'finance',f:'Panel!B30',fmt:'$',st:'Panel!C30',t:'Must be 0',r:'cfo'}]],
+ ['People and ESG',[
+  {l:'Salaries above the legal minimum?',m:'finance',f:'Panel!B19',st:'Panel!C19',t:'Below = strike',r:'cpo'},
+  {l:'Total people cost',m:'cpo_cso',f:'Dashboard!B11',fmt:'$',r:'cpo'},
+  {l:'People cost per unit',m:'cpo_cso',f:'Dashboard!B12',fmt:'$',r:'cpo'},
+  {l:'Net CO2 (kg)',m:'cpo_cso',f:'Dashboard!E8',r:'cpo'},
+  {l:'CO2 intensity (kg/unit)',m:'cpo_cso',f:'Dashboard!E9',cmp:{m:'cpo_cso',f:'Dashboard!E10'},t:'vs Board target',r:'cpo'},
+  {l:'ESG status vs target',m:'cpo_cso',f:'Dashboard!E11',r:'cpo'}]]];
+const nf=x=>Math.round(x).toLocaleString('en-US'),kf=x=>(x<0?'−':'')+'$'+(Math.abs(x)>=1e3?Math.round(Math.abs(x)/1e3)+'k':Math.round(Math.abs(x)));
+const CASH_COLS=['C','D','E','F','G','H','I','J','K'],PAY_ROWS=[...Array(24).keys()].map(i=>i+11).concat([40,41,42,49,50,51]);
+function cashBuf(){const b=roleState('ceo').buf;return typeof b==='number'?b:0.10}
+function payments(){return CASH_COLS.map(c=>{let t=0;for(const r of PAY_ROWS){const v=cv('finance','Flujo_caja!'+c+r);if(num(v)&&v<0)t-=v}return t})}
+// Priority obligations ahead (verified on the ExSim site 6 Dec; M4 amount estimated). Editable, shared with the team.
+const OBL_DEF=[{p:9,l:'Replace M4 machines (1:1)',a:82000},{p:10,l:'Mortgage repayment',a:240000},{p:11,l:'Replace M1/M2 machines',a:323000},{p:12,l:'Mortgage repayment (10k + 120k)',a:130000}];
+function oblList(){const o=roleState('ceo').obl;return Array.isArray(o)?o:OBL_DEF}
+function curP(){const v=cv('finance','Dec_EXSIM!B5');return num(v)?v:7}
+// reserve to hold at the end of this period: each obligation saved evenly over the periods before it falls due, + buffer
+function reserveNeed(){const P=curP(),b=cashBuf();return oblList().filter(o=>o.p>P&&num(o.a)&&o.a>0).map(o=>({...o,n:o.p-P,share:(1+b)*o.a/(o.p-P)}))}
+function nextT0(){const g=r=>{const v=cv('finance','Flujo_caja!C'+r);return num(v)&&v<0?-v:0};const tax=cv('finance','PyG!C37');
+ return [['Warehouse rent',g(13)],['Mortgage & emergency-loan interest',g(12)],['Parts order',g(14)],['Tax on this period\'s profit',num(tax)&&tax>0?tax:0]]}
+function cashFloor(){const pay=payments(),b=cashBuf();const n0=nextT0().reduce((t,x)=>t+x[1],0);return pay.map((x,i)=>(1+b)*(i<pay.length-1?pay[i+1]:n0))}
+function svgCash(){const L=['C','D','E','F','G','H','I','J','K'],lab=L.map(c=>cv('finance','Flujo_caja!'+c+'4')||''),v=L.map(c=>cv('finance','Flujo_caja!'+c+'55')),loan=L.map(c=>cv('finance','Flujo_caja!'+c+'56')||0);
+ const ok=v.filter(num);if(!ok.length)return '<p class="sub">No cash data.</p>';const flo=cashFloor(),fl=0;const W=560,H=240,l=58,r=14,t=16,b=30,mn=Math.min(0,...ok),mx=Math.max(0,...ok,...flo),pad=(mx-mn)*.12||1,y0=mn-pad,y1=mx+pad;
+ const X=i=>l+i*(W-l-r)/(L.length-1),Y=x=>t+(y1-x)*(H-t-b)/(y1-y0);
+ let g='';for(let j=0;j<=4;j++){const val=y0+(y1-y0)*j/4;g+=`<line x1="${l}" x2="${W-r}" y1="${Y(val)}" y2="${Y(val)}" stroke="#303030"/><text x="${l-8}" y="${Y(val)+4}" text-anchor="end">${kf(val)}</text>`}
+ g+=`<line x1="${l}" x2="${W-r}" y1="${Y(0)}" y2="${Y(0)}" stroke="#dc3c3d" stroke-width="2" stroke-dasharray="5 4"/><text x="${W-r}" y="${Y(0)-6}" text-anchor="end" style="fill:#eb6263">below 0 = emergency loan</text>`;{let d='';flo.forEach((f,i)=>{const x0=i?(X(i-1)+X(i))/2:X(0),x1=i<flo.length-1?(X(i)+X(i+1))/2:X(i);d+=(i?'L':'M')+x0+','+Y(f)+'L'+x1+','+Y(f)});g+=`<path d="${d}" fill="none" stroke="#fbb315" stroke-width="2" stroke-dasharray="3 3"/><text x="${l+4}" y="${t+10}" style="fill:#fbb315">safety floor = next payments + ${Math.round(cashBuf()*100)}% (F8 = next t0 estimate)</text>`}
+ g+=`<polyline points="${v.map((x,i)=>num(x)?X(i)+','+Y(x):'').filter(Boolean).join(' ')}" fill="none" stroke="#338ced" stroke-width="2.5" stroke-linejoin="round"/>`;
+ v.forEach((x,i)=>{if(!num(x))return;const bad=x<0||loan[i]>0,low=!bad&&x<flo[i];g+=`<circle cx="${X(i)}" cy="${Y(x)}" r="${bad||low?7:5}" fill="${bad?'#dc3c3d':low?'#fbb315':'#338ced'}" stroke="#191919" stroke-width="2"/><circle cx="${X(i)}" cy="${Y(x)}" r="16" fill="transparent"><title>${esc(String(lab[i]))}: cash $${nf(x)} · floor $${nf(flo[i])}${loan[i]>0?' · emergency loan $'+nf(loan[i]):''}</title></circle><text x="${X(i)}" y="${H-8}" text-anchor="middle">${esc(String(lab[i]))}</text>`});
+ let im=0;v.forEach((x,i)=>{if(num(x)&&(!num(v[im])||x<v[im]))im=i});g+=`<text class="vl" x="${X(im)+12}" y="${Y(v[im])+(v[im]<0?20:-10)}" text-anchor="start">low ${kf(v[im])}</text>`;
+ return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Cash before emergency loan by fortnight">${g}</svg>`}
+function svgCash12(){const E_=window.AllegroEngine,cols=[...Array(54).keys()].map(i=>E_.n2col(12+i));
+ const v=cols.map(c=>cv('finance','Jugar!'+c+'17')),fl=cols.map(c=>cv('finance','Jugar!'+c+'18')),ln=cols.map(c=>cv('finance','Jugar!'+c+'16')||0);
+ if(!v.some(num))return '<p class="sub">The CFO model has no P8-P12 projection yet.</p>';
+ const ok=[...v,...fl].filter(num),W=1100,H=260,l=62,r=14,t=18,b=34,mn=Math.min(0,...ok),mx=Math.max(0,...ok),pad=(mx-mn)*.08||1,y0=mn-pad,y1=mx+pad;
+ const X=i=>l+i*(W-l-r)/53,Y=x=>t+(y1-x)*(H-t-b)/(y1-y0);
+ let g=`<rect x="${(X(8)+X(9))/2}" y="${t}" width="${W-r-(X(8)+X(9))/2}" height="${H-t-b}" fill="#ffffff" opacity="0.03"/><text x="${(X(8)+X(9))/2+6}" y="${t+12}">estimate (P8-P12: P7 scaled by demand + obligations)</text>`;
+ for(let j=0;j<=4;j++){const val=y0+(y1-y0)*j/4;g+=`<line x1="${l}" x2="${W-r}" y1="${Y(val)}" y2="${Y(val)}" stroke="#303030"/><text x="${l-8}" y="${Y(val)+4}" text-anchor="end">${kf(val)}</text>`}
+ for(let k=0;k<6;k++){const x=(X(k*9)+(k?X(k*9-1):X(0)))/2;if(k)g+=`<line x1="${x}" x2="${x}" y1="${t}" y2="${H-b}" stroke="#474747"/>`;g+=`<text x="${X(k*9+4)}" y="${H-10}" text-anchor="middle" class="vl">P${7+k}</text>`}
+ g+=`<line x1="${l}" x2="${W-r}" y1="${Y(0)}" y2="${Y(0)}" stroke="#dc3c3d" stroke-width="2" stroke-dasharray="5 4"/>`;
+ let d='';fl.forEach((f,i)=>{if(!num(f))return;const x0=i?(X(i-1)+X(i))/2:X(0),x1=i<53?(X(i)+X(i+1))/2:X(i);d+=(d?'L':'M')+x0+','+Y(f)+'L'+x1+','+Y(f)});g+=`<path d="${d}" fill="none" stroke="#fbb315" stroke-width="2" stroke-dasharray="3 3"/>`;
+ g+=`<polyline points="${v.map((x,i)=>num(x)?X(i)+','+Y(x):'').filter(Boolean).join(' ')}" fill="none" stroke="#338ced" stroke-width="2.5" stroke-linejoin="round"/>`;
+ v.forEach((x,i)=>{if(!num(x))return;const bad=ln[i]>0,low=!bad&&num(fl[i])&&x<fl[i];if(bad||low)g+=`<circle cx="${X(i)}" cy="${Y(x)}" r="5" fill="${bad?'#dc3c3d':'#fbb315'}" stroke="#191919" stroke-width="2"/>`;g+=`<circle cx="${X(i)}" cy="${Y(x)}" r="9" fill="transparent"><title>P${7+Math.floor(i/9)} ${i%9?'F'+(i%9):'t0'}: cash $${nf(x)}${num(fl[i])?' · floor $'+nf(fl[i]):''}${ln[i]>0?' · emergency loan $'+nf(ln[i]):''}</title></circle>`});
+ return `<div class="lg"><span style="--c:#338ced">Cash at end of fortnight</span><span style="--c:#fbb315">Safety floor (Jugar row 18)</span><span style="--c:#dc3c3d">0 / emergency loan</span></div><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Cash by fortnight P7 to P12">${g}</svg>`}
+function svgRegions(){const R=[['Center',42],['West',56],['North',70],['East',84],['South',98]].map(([n,h])=>({n,d:cv('finance','Calc_Ventas!L'+(h+1))||0,s:cv('finance','Calc_Ventas!L'+(h+6))||0,lo:cv('finance','Calc_Ventas!L'+(h+7))||0})).filter(x=>x.d||x.s);
+ if(!R.length)return '<p class="sub">No sales data.</p>';const W=560,rh=44,l=64,r=100,H=R.length*rh+6,mx=Math.max(...R.map(x=>Math.max(x.d,x.s)))||1,X=x=>l+x*(W-l-r)/mx;
+ let g='';R.forEach((x,i)=>{const y=4+i*rh,e=X(Math.max(x.d,x.s))+8;g+=`<text x="${l-8}" y="${y+21}" text-anchor="end">${x.n}</text><rect x="${l}" y="${y+4}" width="${Math.max(2,X(x.d)-l)}" height="26" rx="4" fill="#474747"><title>${x.n} demand ${nf(x.d)}</title></rect><rect x="${l}" y="${y+9}" width="${Math.max(2,X(x.s)-l)}" height="16" rx="4" fill="#338ced"><title>${x.n} sold ${nf(x.s)} of ${nf(x.d)}</title></rect><text class="vl" x="${e}" y="${y+18}">${nf(x.s)}</text>${x.lo>0?`<text x="${e}" y="${y+34}" style="fill:#eb6263;font-size:12px">${nf(x.lo)} lost</text>`:''}`});
+ return `<div class="lg"><span style="--c:#474747">Demand (CMO)</span><span style="--c:#338ced">Sold</span></div><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Demand vs units sold by region">${g}</svg>`}
+function svgPL(){const sales=cv('finance','PyG!C8'),cogs=cv('finance','PyG!C9'),eb=cv('finance','PyG!C26'),np=cv('finance','PyG!C38');if(!num(sales))return '<p class="sub">No P&amp;L data.</p>';
+ const it=[['Net sales',sales,'#338ced'],['Cost of goods',cogs,'#9c9c9c'],['Other operating costs',sales-cogs-eb,'#9c9c9c'],['EBITDA',eb,eb>=0?'#0aac23':'#dc3c3d'],['Net profit',np,np>=0?'#0aac23':'#dc3c3d']];
+ const W=560,rh=40,l=160,r=70,H=it.length*rh+6,mx=Math.max(...it.map(x=>Math.abs(x[1]||0)))||1,X=x=>Math.max(2,Math.abs(x||0)*(W-l-r)/mx);
+ let g='';it.forEach(([n,v,c],i)=>{const y=4+i*rh,cost=i===1||i===2;g+=`<text x="${l-10}" y="${y+22}" text-anchor="end" ${i>2?'class="vl"':''}>${n}</text><rect x="${l}" y="${y+7}" width="${X(v)}" height="22" rx="4" fill="${c}"><title>${n}: $${nf(v||0)}</title></rect><text class="vl" x="${l+X(v)+8}" y="${y+22}">${cost?'−':''}${kf(v||0)}</text>`});
+ return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Profit and loss summary">${g}</svg>`}
+function oblPanel(){const R=reserveNeed(),tot=R.reduce((t,o)=>t+o.share,0),P=curP();
+ const L=CASH_COLS.map(c=>cv('finance','Flujo_caja!'+c+'55')),pay=payments(),b=cashBuf(),close=L[L.length-1],n0=nextT0(),t0=n0.reduce((t,x)=>t+x[1],0),need=(1+b)*t0+tot,gap=num(close)?close-need:null;
+ const rows=oblList().map((o,i)=>{const r=R.find(x=>x.p===o.p&&x.l===o.l&&x.a===o.a);return `<tr><td style="text-align:left"><input data-obl="${i}" data-f="p" type="number" value="${o.p}" style="width:60px"></td><td style="text-align:left"><input data-obl="${i}" data-f="l" value="${esc(o.l)}" style="min-width:200px"></td><td><input data-obl="${i}" data-f="a" type="number" step="1000" value="${o.a}" style="width:110px"></td><td>${r?kf(r.share):o.p<=P?'due/paid':'–'}</td><td><button class="small ghost" data-obldel="${i}">✕</button></td></tr>`}).join('');
+ return `<div class="scn"><h4 style="margin:0 0 6px;font:700 17px Inter,sans-serif;color:#efefef">Reserve for priority obligations</h4>
+ <div class="hero" style="margin:4px 0 10px"><div class="hc ${gap==null?'n':gap>=0?'g':'r'}"><div class="k">Cash at end of P${P} vs what we must hold</div><div class="v">${gap==null?'–':kf(gap)}</div><div class="s"><span style="color:#9c9c9c">close ${num(close)?kf(close):'–'} · need ${kf(need)} = next t0 ${kf((1+b)*t0)} + reserve ${kf(tot)}</span></div></div></div>
+ <p class="sub">Each obligation is saved evenly over the periods left before it is due, plus the ${Math.round(b*100)}% buffer. A negative number means we would need an emergency loan (or the credit line) to meet them. Edit the list; it is saved for the team.</p><p class="sub">Next t0 estimate: ${n0.map(x=>esc(x[0])+' '+kf(x[1])).join(' · ')} (R&amp;D and new machines are not repeated: list planned ones as obligations).</p>
+ <table><thead><tr><th style="text-align:left">Period</th><th style="text-align:left">Obligation</th><th>Amount ($)</th><th>To set aside this period</th><th></th></tr></thead><tbody>${rows}</tbody></table><button class="small ghost" id="obladd" style="margin-top:8px">+ Add obligation</button></div>`}
+function hero(){const H=[],st=f=>ST[cv('finance',f)]||'n',lbl={g:'On track',a:'Watch',r:'Act now',n:''},ic={g:'✓',a:'!',r:'✕',n:''};
+ const card=(k,v,c,note,bar)=>`<div class="hc ${c}"><div class="k">${esc(k)}</div><div class="v">${esc(v)}</div><div class="s">${c!=='n'?`<i>${ic[c]}</i><b>${lbl[c]}</b>`:''}<span style="color:#9c9c9c">${esc(note)}</span></div>${bar||''}</div>`;
+ const loan=cv('finance','Panel!B7'),low=cv('finance','Panel!B8');
+ {const L=CASH_COLS.map(c=>cv('finance','Flujo_caja!'+c+'55')),fl=cashFloor();let mi=null;L.forEach((x,i)=>{if(num(x)){const h=x-fl[i];if(mi===null||h<mi.h)mi={h,i}}});const lab=cv('finance','Flujo_caja!'+CASH_COLS[mi?mi.i:0]+'4');
+ H.push(num(loan)&&loan>0?card('Emergency loan',kf(loan),'r','cash runs out: must be $0'):card('Cash vs safety floor',mi?kf(mi.h):'–',mi?(mi.h>=0?'g':'a'):'n',mi?'tightest at '+lab+' (floor = next payments + '+Math.round(cashBuf()*100)+'%)':''))}
+ const np=cv('finance','Panel!B24'),ns=cv('finance','Panel!B22'),nm=num(ns)&&ns?np/ns:null;H.push(card('Net profit',num(np)?kf(np):'–',num(np)?(np>0?'g':'r'):'n','net sales '+(num(ns)?kf(ns):'–')));
+ if(num(nm)){const w=Math.max(0,Math.min(1,(nm+0.1)/0.2)),c=nm>=.06?'g':nm>=0?'a':'r',col={g:'#0aac23',a:'#fbb315',r:'#dc3c3d'}[c];H.push(card('Net margin',(nm*100).toFixed(1)+'%',c,'target 6% (white mark)',`<div class="bar"><b style="width:${w*100}%;background:${col}"></b><u style="left:80%"></u></div>`))}
+ const lost=cv('finance','Panel!B15');H.push(card('Lost sales',num(lost)?nf(lost)+' units':'–',st('Panel!C15'),'lowers next period share'));
+ const ci=cv('cpo_cso','Dashboard!E9'),tg=cv('cpo_cso','Dashboard!E10');if(num(ci)){const c=num(tg)&&tg>0?(ci<=tg?'g':ci<=tg*1.1?'a':'r'):'n';H.push(card('CO2 per unit',ci.toFixed(1)+' kg',c,num(tg)?'Board target '+tg.toFixed(1)+' kg':''))}
+ return `<div class="hero">${H.join('')}</div>`}
+// Scenarios: freeze every officer's inputs + key results; compare; load back
+const SK=[['Lowest cash',()=>cv('finance','Panel!B8'),'$',1],['Emergency loan',()=>cv('finance','Panel!B7'),'$',-1],['Net sales',()=>cv('finance','Panel!B22'),'$',1],['EBITDA margin',()=>cv('finance','Panel!B23'),'%',1],['Net profit',()=>cv('finance','Panel!B24'),'$',1],['Lost sales (units)',()=>cv('finance','Panel!B15'),'',-1],['Liquidity at close',()=>cv('finance','Panel!B13'),'$',1],['CO2 per unit (kg)',()=>cv('cpo_cso','Dashboard!E9'),'',-1]];
+let scen=null,scenSel=new Set(),scenMsg='';
+async function scenList(){try{const x=await rpc('list_scenarios',{p_code:code});if(!Array.isArray(x))throw new Error('bad');scen=x;scenMsg=''}catch(e){scen=[];scenMsg='Scenarios are not set up in the database yet (run supabase_scenarios.sql once).'}if(cur()==='ceodash'&&!editing)render()}
+function scenNow(){const k={};SK.forEach(([n,f])=>{const v=f();k[n]=num(v)?v:null});return k}
+async function scenSave(name){const roles={};for(const R of [...ROLES,{id:'ceo'}]){const st=roleState(R.id);roles[R.id]={ov:st.ov,final:false,notes:st.notes}}
+ try{await rpc('save_scenario',{p_code:code,p_name:name,p_by:me,p_roles:roles,p_kpis:scenNow()});scenMsg='Saved “'+name+'”.';await scenList()}catch(e){scenMsg='Save failed: '+e.message;render()}}
+async function scenLoad(id){try{const roles=await rpc('get_scenario',{p_code:code,p_id:id});if(!roles)throw new Error('not found');
+ for(const rid in roles){await rpc('save_role',{p_code:code,p_role:rid,p_v:roles[rid],p_by:me+' (scenario)'})}scenMsg='Scenario loaded for the whole team.';await pull();render()}catch(e){scenMsg='Load failed: '+e.message;render()}}
+function scenPanel(){if(scen===null){scenList();return '<div class="scn"><h4>Scenarios</h4><p class="sub">Loading…</p></div>'}
+ const now=scenNow(),pick=scen.filter(x=>scenSel.has(x.id)).slice(0,3),cols=[{name:'Now (live)',kpis:now},...pick];
+ const cmp=`<table><thead><tr><th>KPI</th>${cols.map(c=>`<th>${esc(c.name)}</th>`).join('')}</tr></thead><tbody>${SK.map(([n,,f,dir])=>{const vs=cols.map(c=>c.kpis?.[n]);const ok=vs.filter(num);const best=ok.length>1?(dir>0?Math.max(...ok):Math.min(...ok)):null,worst=ok.length>1?(dir>0?Math.min(...ok):Math.max(...ok)):null;
+  return `<tr><td>${esc(n)}</td>${vs.map(v=>`<td class="${num(v)&&v===best&&best!==worst?'best':num(v)&&v===worst&&best!==worst?'worst':''}">${num(v)?esc(f==='%'?(v*100).toFixed(1)+'%':f==='$'?kf(v):nf(v)):'–'}</td>`).join('')}</tr>`}).join('')}</tbody></table>`;
+ const list=scen.length?`<table><thead><tr><th>Compare</th><th style="text-align:left">Saved scenario</th><th>Net profit</th><th>Lowest cash</th><th></th></tr></thead><tbody>${scen.slice(0,15).map(x=>`<tr><td style="text-align:left"><input type="checkbox" data-scmp="${x.id}" ${scenSel.has(x.id)?'checked':''} style="min-width:0;width:20px;height:20px"></td><td style="text-align:left">${esc(x.name)} <span class="sub">· ${esc(x.by||'')} · ${esc(when(x.at))}</span></td><td>${num(x.kpis?.['Net profit'])?kf(x.kpis['Net profit']):'–'}</td><td>${num(x.kpis?.['Lowest cash'])?kf(x.kpis['Lowest cash']):'–'}</td><td><button class="small ghost" data-sload="${x.id}">Load</button></td></tr>`).join('')}</tbody></table>`:'<p class="sub">No scenario saved yet.</p>';
+ return `<div class="scn"><h4 style="margin:0 0 6px;font:700 17px Inter,sans-serif;color:#efefef">Scenarios</h4><div class="bar"><input id="scname" placeholder="Name, e.g. Plan C from P7 + overtime" maxlength="80"><button class="small" id="scsave">Save current scenario</button></div>
+ ${scenMsg?`<p class="sub" style="color:#fbb315">${esc(scenMsg)}</p>`:''}<p class="sub">Saving freezes every officer's inputs and the key results. Tick up to 3 to compare with now. Load puts a scenario back for the whole team (asks to confirm).</p>${cmp}${list}</div>`}
+function ceoDash(){let cnt={r:0,a:0,g:0};
+ const sec=CEOK.map(([h,ks])=>`<h3>${esc(h)}</h3><table class="kt">${ks.map(K=>{
+  const v=K.calc?K.calc():cv(K.m,K.f);let c='n';
+  if(K.st){const s=cv(K.m,K.st);c=ST[s]||'n'}else if(K.rule&&typeof v==='number')c=K.rule(v);
+  else if(K.cmp&&typeof v==='number'){const t=cv(K.cmp.m,K.cmp.f);if(typeof t==='number'&&t>0)c=v<=t?'g':v<=t*1.1?'a':'r'}
+  else if(typeof v==='string'&&/ABOVE|PELIGRO|DANGER/i.test(v))c='r';else if(typeof v==='string'&&/^(✓|OK|ON TRACK|MET|BELOW)/i.test(v))c='g';
+  if(c!=='n')cnt[c]++;const R=roleOf(K.r);
+  let tt=K.t||'';if(K.cmp){const t=cv(K.cmp.m,K.cmp.f);tt+=(typeof t==='number'?' '+fv(t):'')}
+  return `<tr><td class="l"><span class="dot ${c}"></span></td><td class="k">${esc(K.l)}</td><td class="v">${esc(fv(v,K.fmt))}</td><td class="t">${esc(tt)}</td><td class="t"><a href="#${K.r}">${esc(R?.t||K.r)}</a></td></tr>`}).join('')}</table>`).join('');
+ const fin=ROLES.filter(R=>roleState(R.id).final).length;
+ const reds=[];{const L=CASH_COLS.map(c=>cv('finance','Flujo_caja!'+c+'55')),fl=cashFloor(),below=L.map((x,i)=>num(x)&&x<fl[i]?cv('finance','Flujo_caja!'+CASH_COLS[i]+'4'):null).filter(Boolean);if(below.length)reds.push('Cash below the safety floor in '+below.join(', '));const tot=reserveNeed().reduce((t,o)=>t+o.share,0),close=L[L.length-1],need=(1+cashBuf())*nextT0().reduce((t,x)=>t+x[1],0)+tot;if(num(close)&&close<need)reds.push('Emergency-loan risk: end-of-period cash '+kf(close)+' vs '+kf(need)+' needed (next t0 + reserve for machines and loan repayments)')}CEOK.forEach(([h,ks])=>ks.forEach(K=>{if(K.st&&ST[cv(K.m,K.st)]==='r')reds.push(K.l+': '+fv(K.calc?K.calc():cv(K.m,K.f),K.fmt))}));
+ return `<div class="dk"><h2>Company health, live</h2>${hero()}
+ <div class="charts"><div class="ch"><h4>Cash through the period</h4><p class="sub">Cash before any emergency loan, t0 to fortnight 8. Yellow steps = safety floor: payments due in the next slot + buffer. Yellow dot = below the floor, red dot = the bank steps in.</p><div class="bar" style="margin:4px 0"><label class="sub" for="cbuf">Buffer over next payments</label><input id="cbuf" type="number" min="0" max="100" step="1" value="${Math.round(cashBuf()*100)}" style="width:70px;font:16px Inter,sans-serif;padding:6px 8px;border-radius:8px;border:1px solid #474747;background:#0b0b0b;color:#efefef"><span class="sub">%</span></div>${svgCash()}</div>
+ <div class="ch" style="grid-column:1/-1"><h4>Cash by fortnight, P7 → P12</h4><p class="sub">From the CFO model (Jugar rows 16-18; t0 = after start-of-period payments). P8-P12 are an estimate: P7 flows scaled to the demand assumptions and the priority obligations (both editable in Calendario_pagos, row 60).</p>${svgCash12()}</div>
+ <div class="ch"><h4>Demand vs sales by region</h4><p class="sub">Grey = what the CMO expects, blue = what we actually sell.</p>${svgRegions()}</div>
+ <div class="ch"><h4>Where the money goes</h4><p class="sub">This period, CFO model.</p>${svgPL()}</div>
+ <div class="ch"><h4>Act now</h4>${reds.length?`<ul class="alerts">${reds.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`:'<p class="sub">Nothing red.</p>'}</div></div>${oblPanel()}${scenPanel()}
+ <details style="margin-top:14px"><summary class="sub" style="cursor:pointer;font-size:16px">All KPIs, with targets</summary>
+ <div class="big"><span><span class="bd r"></span>${cnt.r} red</span><span><span class="bd a"></span>${cnt.a} amber</span><span><span class="bd g"></span>${cnt.g} green</span></div>
+ <p class="sub">${fin} of ${ROLES.length} models final · priority: cash, margin, stock turns, ESG · last column = who moves it</p>${sec}
+ <p class="sub">Market share is not in any team model yet: it comes from the ExSim market test (9 Dec).</p></details></div>`}
+function dashboard(){
+ const vals=KPIS.map(kpiVal),base=KPIS.map(kpiBase);
+ const tiles=KPIS.map((K,i)=>{const v=vals[i],b=base[i],R=roleOf(K.r);let d='';if(num(v)&&num(b)&&Math.abs(v-b)>1e-6){const g=(v-b)*K.dir>0;d=`<div class="d ${g?'up':'dn'}">${v>b?'▲':'▼'} ${fmtK(K,Math.abs(v-b)).replace('−','')} vs file</div>`}else d='<div class="d sub">same as file</div>';
+  const bad=(K.dir<0&&num(v)&&v>0&&/loan|Lost|thrown/.test(K.l))||(K.f==='Panel!B8'&&num(v)&&v<0);
+  return `<tr><td class="l"><span class="dot ${bad?'r':'n'}"></span></td><td class="k">${esc(K.l)}</td><td class="v">${fmtK(K,v)}</td><td class="t">${d.replace(/<\/?div[^>]*>/g,'')}</td><td class="t"><a href="#${K.r}">${esc(R?.t||K.r)}</a></td></tr>`}).join('');
+ const al=[];const kv=f=>vals[KPIS.findIndex(K=>K.f===f)];
+ if(num(kv('Panel!B8'))&&kv('Panel!B8')<0)al.push(['','Cash goes negative during the period (CFO): '+fmtK(KPIS[0],kv('Panel!B8'))]);
+ if(num(kv('Panel!B7'))&&kv('Panel!B7')>0)al.push(['','Emergency loan needed (CFO): '+fmtK(KPIS[1],kv('Panel!B7'))]);
+ KPIS.forEach((K,i)=>{if(/Lost sales|thrown/.test(K.l)&&num(vals[i])&&vals[i]>0)al.push(['',K.l+': '+fmtK(K,vals[i])])});
+ ROLES.forEach(R=>{const w=warnsOf(R).length;if(w)al.push(['',`${R.t} · ${R.who}: ${w} value(s) look like typos`])});
+ const coo=M.coo;if(coo){const pv=['I39','I40'].map(a=>coo.hf.getCellValue(E.addr(coo.hf,'Assumptions!'+a)));if(pv.some(v=>!num(v)||v===0))al.push(['','COO productivity factor (Assumptions I39:I40) is empty: COO output is zero, so links to CLO, Procurement and CSO wait'])}
+ const wait=LINKS.filter(L=>L.idle);if(wait.length)al.push(['info',`${wait.length} of ${LINKS.length} links wait for data (source still empty)`]);
+ const fin=ROLES.filter(R=>roleState(R.id).final).length;al.push([fin===ROLES.length?'ok':'info',`${fin} of ${ROLES.length} models marked final`]);
+ const pairs={};LINKS.forEach(L=>{const k=L.from+'→'+L.to;(pairs[k]=pairs[k]||[]).push(L)});
+ const lk=Object.entries(pairs).map(([k,Ls])=>{const [f,t]=k.split('→'),F=roleOf(f),T=roleOf(t),live=Ls.filter(L=>!L.idle).length;
+  return `<tr><td>${esc(F?.t||f)} → ${esc(T?.t||t)}</td><td>${Ls.map(L=>esc(L.l)).filter((x,i,a)=>a.indexOf(x)===i).slice(0,6).join('; ')}${Ls.length>6?'…':''}</td><td>${live===Ls.length?'<span class="pill fin">live</span>':live?`<span class="pill">${live}/${Ls.length} live</span>`:'<span class="pill">waiting</span>'}</td></tr>`}).join('');
+ const st=ROLES.map(R=>{const s=roleState(R.id),r=S.roles[R.id];return `<li><a href="#${R.id}">${esc(R.t)} · ${esc(R.who)}</a>: ${s.final?'<span class="pill fin">Final</span>':'<span class="pill">Draft</span>'} · ${Object.keys(s.ov).length} change(s)${r?' · last edit '+esc(r.by||'?')+', '+esc(when(r.at)):''}</li>`}).join('');
+ let imp='<p class="sub">Shows how much each officer\'s changes move the key results.</p><button class="small ghost" id="impbtn">Compute impact by officer</button>';
+ if(impacts){const ids=Object.keys(impacts.res);imp=ids.length?`<div class="scroll"><table class="lk"><thead><tr><th>Officer</th>${KPIS.map(K=>`<th>${esc(K.l)}</th>`).join('')}</tr></thead><tbody>${ids.map(id=>`<tr><td>${esc(roleOf(id)?.t||id)}</td>${impacts.res[id].map((d,i)=>`<td style="color:${num(d)&&Math.abs(d)>1e-6?((d*KPIS[i].dir>0)?'var(--ok)':'var(--bad)'):'inherit'}">${num(d)&&Math.abs(d)>1e-6?(d>0?'+':'−')+fmtK(KPIS[i],Math.abs(d)).replace('−',''):'·'}</td>`).join('')}</tr>`).join('')}</tbody></table></div><p class="sub">Computed ${esc(when(impacts.at))}. Each line removes that officer's changes and measures the difference.</p>`:'<p class="sub">No officer has changed anything yet.</p>'}
+ return `<div class="dk"><h2>What is happening</h2>
+ <h3>Alerts</h3><ul class="alerts">${al.map(([c,t])=>`<li class="${c}">${esc(t)}</li>`).join('')}</ul>
+ <h3>Key results by officer (vs their file)</h3><table class="kt">${tiles}</table>
+ <h3>Impact by officer</h3>${imp}
+ <h3>Officers</h3><ul class="sub">${st}</ul>
+ <h3>Links between models</h3><div class="scroll"><table class="lk"><thead><tr><th>From → to</th><th>What flows</th><th>State</th></tr></thead><tbody>${lk}</tbody></table></div>
+ <h3>Activity</h3><table class="kt">${(S.log||[]).slice(0,12).map(l=>`<tr><td class="t">${esc(when(l.at))}</td><td class="k">${esc(l.by||'?')}</td><td>saved ${esc(roleOf(l.role)?.t||l.role)}</td></tr>`).join('')||'<tr><td>No edits yet.</td></tr>'}</table></div>`}
+function overview(){
+ const fin=ROLES.filter(R=>roleState(R.id).final).length;
+ const rows=ROLES.map(R=>{const st=roleState(R.id),r=S.roles[R.id],w=warnsOf(R).length,n=Object.keys(st.ov).length;
+  return `<tr><td data-l="Officer"><a href="#${R.id}">${esc(R.t)} · ${esc(R.who)}</a></td><td data-l="Model">${esc(M[R.model]?.data.file||'')}</td><td data-l="Changes">${n}</td><td data-l="Checks">${w?`<span class="pill warn">${w} to check</span>`:'0'}</td><td data-l="Status">${st.final?`<span class="pill fin">Final</span> ${esc(st.finalBy||'')}`:'<span class="pill">Draft</span>'}</td><td data-l="Last edit">${r?esc(r.by||'?')+', '+esc(when(r.at)):'never'}</td></tr>`}).join('');
+ const head=fin===ROLES.length?'All six models are final: ready for the ExSim run':`${fin} of ${ROLES.length} models final`;
+ const dash=ROLES.map(R=>`<details><summary><b>${esc(R.t)}</b> · ${esc(R.dash)}</summary>${grid(R,R.dash,true,40)}</details>`).join('');
+ const st=roleState('ceo');
+ return `<h2>${esc(head)}</h2><div class="scroll"><table class="board stack"><thead><tr><th>Officer</th><th>Model</th><th>Changes</th><th>Checks</th><th>Status</th><th>Last edit</th></tr></thead><tbody>${rows}</tbody></table></div>
+ <h3>Key results, live from each model</h3>${dash}
+ <h3>CEO notes and decisions</h3><textarea id="notes" placeholder="Decisions agreed in the team session…">${esc(st.notes)}</textarea><p class="status" id="st">Saved automatically.</p>
+ <h3>Latest edits</h3><ul class="sub">${(S.log||[]).slice(0,10).map(l=>`<li>${esc(l.by||'?')} · ${esc(roleOf(l.role)?.t||l.role)} · ${esc(when(l.at))}</li>`).join('')||'<li>No edits yet.</li>'}</ul>
+ <details><summary class="sub">How it works</summary><p class="sub">Each tab runs the officer's own Excel file in the browser (HyperFormula). Every formula was checked against Excel's own results before publishing. Yellow cells are inputs; blue cells are values changed from the file; a red outline flags a likely typo (sign flip, ×5 jump, percentage typed as a whole number). Models are encrypted with the team code; edits are stored in the team database. Models are linked: purple cells receive values from another officer's model (see the Dashboard for every link).</p></details>`}
+function grid(R,sheet,ro,maxRows){
+ const m=M[R.model];if(!m)return '<p class="status">Loading model…</p>';const hf=m.hf,sid=hf.getSheetId(sheet);if(sid===undefined)return '';
+ const vals=hf.getSheetValues(sid),st=roleState(R.id),lock=ro||st.final;
+ const nr=Math.min(vals.length,maxRows||400);let nc=0;for(let r=0;r<nr;r++)nc=Math.max(nc,vals[r].length);nc=Math.min(nc,60);
+ let h='<div class="grid"><table><thead><tr><th></th>';for(let c=0;c<nc;c++)h+=`<th>${E.n2col(c)}</th>`;h+='</tr></thead><tbody>';
+ for(let r=0;r<nr;r++){h+=`<tr><td class="rh">${r+1}</td>`;for(let c=0;c<nc;c++){const k=sheet+'!'+r+','+c,v=vals[r][c],lk=m.linked[k];const soft=lk&&lk.L.ifEmpty,isIn=m.inp.has(k)&&(!lk||soft),ch=(!lk||soft)&&k in st.ov,w=ch?check(m,k,st.ov[k]):'';
+   const b0=(m.base[sheet]&&m.base[sheet][r])?m.base[sheet][r][c]:null;const moved=!isIn&&!lk&&typeof v==='number'&&typeof b0==='number'&&Math.abs(v-b0)>1e-9*Math.max(1,Math.abs(b0));
+   const cls=[typeof v==='number'?'n':'',isIn?'in':'',ch?'ch':'',lk?'lk':'',moved?'im':'',w?'wa':'',v&&v.type?'er':''].filter(Boolean).join(' ');
+   const t=fmt(m,k,v);h+=`<td${cls?` class="${cls}"`:''}${isIn&&!lock?` tabindex="0" data-k="${esc(k)}"`:''} title="${esc(E.n2col(c)+(r+1)+(lk?' · linked from '+roleOf(lk.L.from).t+': '+lk.L.l:'')+(moved?' · file value: '+fmt(m,k,b0):'')+(ch?' · model value: '+fmt(m,k,orig(m,k)):'')+(w?' · '+w:''))}">${esc(t)}</td>`}h+='</tr>'}
+ return h+'</tbody></table></div>'}
+// ---- Excel export / import (inputs only) ----
+let XL=null,imp=null;
+function loadXL(){return XL||(XL=new Promise((ok,ko)=>{const sc=document.createElement('script');sc.src='../lib/exceljs.min.js';sc.onload=()=>ok(window.ExcelJS);sc.onerror=()=>ko(new Error('could not load the Excel library'));document.head.appendChild(sc)}))}
+const xv=v=>v==null?null:(typeof v==='object'&&v.type)?null:v;
+async function xlExport(R){const m=M[R.model],X=await loadXL(),wb=new X.Workbook(),st=roleState(R.id);setStatus('Building the Excel file…');
+ for(const name of Object.keys(m.data.sheets)){const rows=m.data.sheets[name],ws=wb.addWorksheet(name.slice(0,31));const sid=m.hf.getSheetId(name);
+  rows.forEach((row,r)=>{(row||[]).forEach((v,c)=>{const k=name+'!'+r+','+c;if(v==null&&!(k in st.ov))return;const cell=ws.getCell(r+1,c+1),cur=xv(m.hf.getCellValue({sheet:sid,row:r,col:c}));
+   if(m.linked[k]){cell.value=cur;cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFE9D5FF'}}}
+   else if(typeof v==='string'&&v.startsWith('=')){cell.value={formula:v.slice(1),result:cur==null?undefined:cur}}
+   else{cell.value=k in st.ov?st.ov[k]:v;if(m.inp.has(k))cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFFF2CC'}}}
+   if(m.pct.has(k))cell.numFmt='0.0%'})})}
+ for(const [n,ref] of Object.entries(m.data.names||{})){try{if(!/#REF|\[/.test(ref))wb.definedNames.add(ref.replace(/^=/,''),n)}catch(e){}}
+ wb.calcProperties.fullCalcOnLoad=true;const buf=await wb.xlsx.writeBuffer(),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+ a.download=`Allegro_${R.t.replace(/\W+/g,'_')}_${R.who}_${new Date().toISOString().slice(0,10)}.xlsx`;document.body.appendChild(a);a.click();a.remove();setStatus('Excel exported: edit the yellow cells, then use Import from Excel.')}
+async function xlImport(R,file){const m=M[R.model],X=await loadXL(),wb=new X.Workbook();setStatus('Reading '+file.name+'…');
+ try{await wb.xlsx.load(await file.arrayBuffer())}catch(e){console.warn(e);setStatus('This is not a readable .xlsx file ('+e.message+').',true);return}
+ const names=Object.keys(m.data.sheets),have=new Set(wb.worksheets.map(w=>w.name));const match=names.filter(n=>have.has(n.slice(0,31))).length;
+ if(match<names.length*0.8){setStatus(`Rejected: this file does not look like the ${R.t} model (${match} of ${names.length} sheets match).`,true);return}
+ const st=roleState(R.id),ch=[];
+ for(const k of m.inp){if(m.linked[k])continue;const i=k.lastIndexOf('!'),sh=k.slice(0,i),[r,c]=k.slice(i+1).split(',').map(Number);const ws=wb.getWorksheet(sh.slice(0,31));if(!ws)continue;
+  let v=ws.getCell(r+1,c+1).value;if(v&&typeof v==='object'){if(v.formula||v.sharedFormula)continue;if(v.richText)v=v.richText.map(x=>x.text).join('');else if(v.text)v=v.text;else if(v instanceof Date)continue;else if('result' in v)continue}
+  if(v===''||v===undefined)v=null;const cur=xv(m.hf.getCellValue({sheet:m.hf.getSheetId(sh),row:r,col:c}));
+  const same=(v==null&&(cur==null||cur===''))||(typeof v==='number'&&typeof cur==='number'&&Math.abs(v-cur)<1e-9)||String(v)===String(cur);if(same)continue;
+  ch.push({k,old:cur,nw:v,w:typeof v==='number'?check(m,k,v):''})}
+ imp={rid:R.id,file:file.name,ch};render();setStatus(ch.length?`${ch.length} change(s) found: check them, then Apply.`:'No change found in the yellow cells.')}
+function impPanel(R){if(!imp||imp.rid!==R.id)return '';const f=v=>v==null?'(empty)':typeof v==='number'?v.toLocaleString('en-US',{maximumFractionDigits:4}):String(v);
+ return `<div class="card" style="border:2px solid var(--acc);border-radius:10px;padding:12px;margin:8px 0"><b>Import preview · ${esc(imp.file)}</b> <span class="sub">Only yellow input cells are read; formulas and purple linked cells are ignored.</span>
+ ${imp.ch.length?`<div class="scroll" style="max-height:300px;overflow:auto"><table class="lk"><thead><tr><th>Cell</th><th>Now</th><th>In the file</th><th>Check</th></tr></thead><tbody>${imp.ch.slice(0,400).map(x=>`<tr><td>${esc(a1(x.k))}</td><td>${esc(f(x.old))}</td><td><b>${esc(f(x.nw))}</b></td><td>${x.w?`<span class="pill warn">${esc(x.w)}</span>`:''}</td></tr>`).join('')}</tbody></table></div>`:'<p class="sub">Nothing to change.</p>'}
+ <div class="bar">${imp.ch.length?`<button id="impok">Apply ${imp.ch.length} change(s)</button>`:''}<button class="ghost" id="impno">Cancel</button></div></div>`}
+function roleShell(R){const sub=subOf[R.id]||'dec',st=roleState(R.id);if(!M[R.model])return '<p class="status">Loading model…</p>';
+ return DECSTYLE+`<div class="subnav"><button class="small ${sub==='dec'?'on':'ghost'}" data-sub="dec">ExSim decisions</button><button class="small ${sub==='model'?'on':'ghost'}" data-sub="model">Model (Excel)</button></div>`+(sub==='model'?roleView(R):`<h2>${esc(R.t)} · ${esc(R.who)}</h2><div class="bar"><span class="pill ${st.final?'fin':''}">${st.final?'Final · '+esc(st.finalBy||''):'Draft'}</span>${st.final?'<button class="ghost" id="unlock">Reopen for edits</button>':'<button id="final">Mark as final</button>'}<span class="status" id="st"></span></div>`+decView(R))}
+function roleView(R){
+ const m=M[R.model],st=roleState(R.id),r=S.roles[R.id];if(!m)return '<p class="status">Loading model…</p>';
+ const sh=sheetOf[R.id]||R.start,names=Object.keys(m.data.sheets),hid=new Set(m.data.hidden||[]);
+ const ov=Object.keys(st.ov),w=warnsOf(R);
+ return `<h2>${esc(R.t)} · ${esc(R.who)}</h2>
+ <div class="bar"><span class="pill ${st.final?'fin':''}">${st.final?'Final · '+esc(st.finalBy||'')+' · '+esc(when(st.finalAt)):'Draft'}</span><span class="status">${esc(m.data.file)} · ${r?'last edit '+esc(r.by||'?')+', '+esc(when(r.at)):'no edit yet: values are the Excel file'}</span>
+ <button class="ghost small" id="xexp">Export to Excel</button>
+ ${st.final?`<button class="ghost" id="unlock">Reopen for edits</button>`:`<button id="final" ${w.length?'title="Resolve or confirm the flagged values first"':''}>Mark as final</button>`}</div>${impPanel(R)}
+ <div class="sheets">${names.map(n=>`<button data-sheet="${esc(n)}" class="${n===sh?'on':''} ${hid.has(n)?'hid':''}">${esc(n)}${m.nIn[n]?` <span class="cnt">✎ ${m.nIn[n]}</span>`:''}</button>`).join('')}</div>
+ ${!m.nIn[sh]?`<p class="hint2">This sheet is results only (formulas). To change numbers, open a sheet marked ✎: ${names.filter(n=>m.nIn[n]&&!hid.has(n)).slice(0,6).map(n=>`<button class="small ghost" data-sheet="${esc(n)}">${esc(n)}</button>`).join(' ')}</p>`:''}
+ ${st.final?'<p class="hint2">This model is marked final, so it is locked. Click “Reopen for edits” to change it.</p>':''}
+ <div class="legend"><span style="--sw:var(--inp)">Input: click, type, Enter</span><span style="--sw:var(--chg)">Changed here</span><span style="--sw:light-dark(#efe3ff,#3a2a5c)">Linked from another officer</span><span style="--sw:light-dark(#ffeedd,#4a3520)">Result moved vs the file</span><span style="--sw:var(--bad)">Check: likely typo</span></div>
+ <div class="layout"><div id="gridbox">${grid(R,sh,false)}</div>
+ <aside><div class="box"><h3 style="margin-top:0">Changes (${ov.length})</h3><ul>${ov.map(k=>`<li><span>${esc(a1(k))}<br><b>${esc(fmt(m,k,st.ov[k]))}</b> <span class="sub">was ${esc(fmt(m,k,orig(m,k)))}</span>${check(m,k,st.ov[k])?`<span class="w">${esc(check(m,k,st.ov[k]))}</span>`:''}</span>${st.final?'':`<button class="small ghost" data-revert="${esc(k)}">Undo</button>`}</li>`).join('')||'<li class="sub">None yet: the model shows the Excel file as uploaded.</li>'}</ul></div>
+ <div class="box"><h3 style="margin-top:0">Links</h3><ul>${LINKS.filter(L=>L.to===R.id||L.from===R.id).map(L=>`<li><span>${L.to===R.id?'From <b>'+esc(roleOf(L.from).t)+'</b>':'To <b>'+esc(roleOf(L.to)?.t||L.to)+'</b>'}: ${esc(L.l)}<span class="sub" style="display:block">${L.idle?'waiting: source still empty':'live'} · ${esc(cellsOf(L.to===R.id?L.dst:L.src).keys.length>1?(L.to===R.id?L.dst:L.src).split('|')[1]:(L.to===R.id?L.dst:L.src).split('|')[1])}</span></span></li>`).join('')||'<li class="sub">No links.</li>'}</ul></div>
+ <p class="status" id="st">${st.final?'Locked: reopen to edit.':'Saved automatically after each edit.'}</p></aside></div>`}
+function render(){tabs();const c=cur(),v=document.getElementById('view');if(editing)return;
+ v.innerHTML=c==='ceodash'?ceoDash():c==='dash'?dashboard():c==='exsim'?exsimView():c==='results'?resultsView():c==='overview'?overview():roleShell(roleOf(c))}
+function setStatus(t,bad){const s=document.getElementById('st');if(s){s.textContent=t;s.className='status'+(bad?' bad':'')}}
+function edit(td){
+ const R=roleOf(cur()),m=M[R.model],k=td.dataset.k,st=roleState(R.id);const curV=k in st.ov?st.ov[k]:orig(m,k);
+ editing=k;let el;
+ if(m.dv[k]){el=document.createElement('select');el.innerHTML=m.dv[k].map(o=>`<option${o===curV?' selected':''}>${esc(o)}</option>`).join('')}
+ else{el=document.createElement('input');el.value=curV==null?'':(m.pct.has(k)&&typeof curV==='number'?(curV*100)+'%':curV);el.inputMode='decimal'}
+ td.textContent='';td.appendChild(el);el.focus();if(el.select)el.select();
+ const done=commit=>{if(editing!==k)return;editing=null;if(commit){const p=parseIn(m,k,el.value);if(p.err){render();setStatus(A1err(k,p.err),true);return}
+   const o=orig(m,k);const ov={...st.ov};if(p.v===o||(p.v===null&&o==null))delete ov[k];else ov[k]=p.v;put(R.id,{ov})}render()};
+ el.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();done(true)}else if(e.key==='Escape'){done(false)}});
+ el.addEventListener('blur',()=>done(true));if(el.tagName==='SELECT')el.addEventListener('change',()=>done(true))}
+const A1err=(k,e)=>a1(k)+': '+e+'. Not saved.';
+function put(id,patch){const base=roleState(id);pend[id]={ov:base.ov,x:base.x,snap:base.snap,final:base.final,finalBy:base.finalBy,finalAt:base.finalAt,notes:base.notes,buf:base.buf,obl:base.obl,...patch};
+ recompute();impacts=null;clearTimeout(timer);timer=setTimeout(()=>save(id),500)}
+async function save(id){
+ if(busy){clearTimeout(timer);timer=setTimeout(()=>save(id),400);return}const v=pend[id];if(!v)return;busy=true;setStatus('Saving…');
+ try{const t=await rpc('save_role',{p_code:code,p_role:id,p_v:v,p_by:me});S.roles[id]={v,by:me,at:t};(S.log=S.log||[]).unshift({role:id,by:me,at:t});if(pend[id]===v)delete pend[id];setStatus('Saved '+new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})+'.');tabs()}
+ catch(e){setStatus('Save failed: '+e.message+'. Your edit stays on screen; it will retry.',true);setTimeout(()=>save(id),5000)}busy=false}
+async function pull(){
+ try{const j=await rpc('get_all',{p_code:code});const changed=JSON.stringify(j.roles)!==JSON.stringify(S.roles);S=j;
+  if(changed){recompute();impacts=null;if(!editing&&!document.activeElement?.matches('textarea,[data-dk]'))render()}
+  document.getElementById('sync').textContent='Synced '+new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',second:'2-digit'})+'.'}
+ catch(e){document.getElementById('sync').textContent='Offline ('+e.message+'). Retrying.'}}
+async function start(){
+ const g=document.getElementById('gprog'),bar=g.firstElementChild,err=document.getElementById('gerr');g.hidden=false;err.textContent='';document.getElementById('gbtn').disabled=true;
+ try{S=await rpc('get_all',{p_code:code});bar.style.width='10%';
+  let i=0;for(const R of ROLES){await loadModel(R.model);bar.style.width=(10+90*++i/ROLES.length)+'%';await new Promise(r=>setTimeout(r,0))}
+  recompute();
+  try{localStorage.setItem('al_code',code);localStorage.setItem('al_me',me)}catch(e){}
+  document.getElementById('gate').hidden=true;document.getElementById('app').hidden=false;document.getElementById('me').textContent='Signed in as '+me;
+  render();setInterval(()=>{if(!Object.keys(pend).length&&!editing)pull()},10000)}
+ catch(e){if(/code/i.test(e.message)||e.name==='OperationError'){err.textContent='Wrong team code: open the link shared by Cédric.';code='';try{localStorage.removeItem('al_code')}catch(x){}document.getElementById('codebox').hidden=false}else err.textContent='Could not open: '+e.message;g.hidden=true;document.getElementById('gbtn').disabled=false}}
+document.getElementById('gf').addEventListener('submit',e=>{e.preventDefault();code=code||document.getElementById('gcode').value.trim();if(!code){document.getElementById('codebox').hidden=false;document.getElementById('gerr').textContent='Team code missing: use the shared link.';return}me=document.getElementById('gname').value.trim();start()});
+// ================= v2: ExSim decision screens, upload file, results vs model =================
+const ZN=['Center','West','North','East','South'],FN=[1,2,3,4,5,6,7,8],FH=FN.map(f=>'F'+f);
+const cn=c=>E.col2n(c);
+const range=(a,b)=>{const o=[];for(let i=cn(a);i<=cn(b);i++)o.push(E.n2col(i));return o};
+// Screens in the order of the ExSim menu (R&D, Marketing, Procurement, Production, Logistics, Finance, People, ESG).
+// Cells = the yellow/orange cells of the ExSim upload template downloaded from ExSim (period 7, 8 Dec 2026).
+const SCREENS=[
+ {id:'Innovation',t:'R&D · product improvements',owner:'cmo',tables:[
+  {t:'Product improvements',r:[3,16],lab:['B'],cols:[{c:'C',h:'On (1) / off (0)',ty:'enum',opts:[0,1]}],note:'R&D cost is paid once, at the start of the period in which the improvement is switched on.'}]},
+ {id:'Marketing',t:'Marketing',owner:'cmo',tables:[
+  {t:'Selling price',r:[3,7],lab:['L','M'],cols:[{c:'N',h:'Price ($)',ty:'num',min:0,price:1}],note:'0 = not selling in that zone. Abrupt price changes are penalised.'},
+  {t:'Advertising',r:[3,30],list:1,cols:[{c:'A',h:'Brand',ty:'enum',opts:['A']},{c:'B',h:'Zone',ty:'enum',opts:['All',...ZN]},{c:'C',h:'Media',ty:'enum',opts:['Traditional TV','Streaming','Audio (radio & podcast)','Social media']},{c:'D',h:'Amount',ty:'num',min:0},{c:'E',h:'Features focus (0-100)',ty:'int',min:0,max:100}]},
+  {t:'Distributors',r:[3,7],lab:['Q'],cols:[{c:'R',h:'Payment conditions',ty:'enum',opts:['A','B','C']},{c:'S',h:'Salespeople',ty:'int',min:0}]},
+  {t:'Demand forecast (used by individual tests)',r:[3,7],lab:['H'],cols:[{c:'I',h:'Units',ty:'int',min:0}]}]},
+ {id:'Procurement',t:'Procurement',owner:'proc',tables:[
+  {t:'Parts: batches ordered per fortnight',r:[3,32],lab:['A','B','C'],plant:'A',cols:range('D','K').map((c,i)=>({c,h:FH[i],ty:'int',min:0}))},
+  {t:'Pieces: order for the period',r:[3,32],lab:['R','T'],plant:'R',cols:[{c:'U',h:'Order',ty:'int',min:0}]}]},
+ {id:'Production',t:'Production',owner:'coo',tables:[
+  {t:'Plant modules',r:[3,7],lab:['A','B'],labH:['Zone','Current'],cols:[{c:'C',h:'Buy',ty:'int',min:0},{c:'D',h:'Sell',ty:'int',min:0}]},
+  {t:'Production target and overtime (Y/N) per fortnight',r:[4,28],lab:['G','H'],plant:'G',cols:[{c:'I',h:'Target / fortnight',ty:'int',min:0,max:5000},...range('J','Q').map((c,i)=>({c,h:'OT '+FH[i],ty:'enum',opts:['N','Y']}))]},
+  {t:'Machines installed, purchases and sales',r:[3,20],list:1,cols:[{c:'V',h:'Acquired in period',ty:'int',min:1,max:12,newOnly:1},{c:'W',h:'Zone',ty:'enum',opts:ZN,newOnly:1},{c:'X',h:'Type',ty:'enum',opts:['M1','M2','M3-alpha','M3-beta','M4'],newOnly:1},{c:'Y',h:'Contract',ty:'enum',opts:['Purchase','Lease'],newOnly:1},{c:'Z',h:'Amount',ty:'int',min:0,newOnly:1},{c:'AA',h:'To sell',ty:'int',min:0}],note:'Existing machines: only “To sell” can change. Add a row to buy machines.'},
+  {t:'Machines and workers per section',r:[3,42],lab:['AD','AE','AF'],plant:'AD',cols:[{c:'AG',h:'Machines',ty:'int',min:0},{c:'AH',h:'Workers',ty:'int',min:0}]}]},
+ {id:'Logistics',t:'Logistics',owner:'clo',tables:[
+  {t:'Warehouse modules rented',r:[3,7],lab:['A'],cols:[{c:'B',h:'Modules',ty:'int',min:0}],note:'Rented every period. Fewer modules than the stock carried over = stock thrown away.'},
+  {t:'Shipments',r:[3,30],list:1,cols:[{c:'D',h:'Fortnight',ty:'enum',opts:FN},{c:'E',h:'Origin',ty:'enum',opts:ZN},{c:'F',h:'Destination',ty:'enum',opts:ZN},{c:'G',h:'Material',ty:'enum',opts:['Electroclean']},{c:'H',h:'Transport',ty:'enum',opts:['Train','Truck','Airplane']},{c:'I',h:'Quantity',ty:'int',min:0}],note:'One shipment per fortnight, route and transport: ExSim refuses duplicates.'}]},
+ {id:'Finance',t:'Finance',owner:'cfo',tables:[
+  {t:'Credit line: change per fortnight',r:[4,4],rowT:'Change ($)',cols:range('B','I').map((c,i)=>({c,h:FH[i],ty:'num'}))},
+  {t:'Deposits: change per fortnight',r:[9,9],rowT:'Change ($)',cols:range('B','I').map((c,i)=>({c,h:FH[i],ty:'num'}))},
+  {t:'Mortgages',r:[3,5],cols:[{c:'O',h:'Principal',ty:'num',min:0,newOnly:1},{c:'P',h:'1st payment',ty:'num',min:0},{c:'Q',h:'Period',ty:'int',min:1,max:24},{c:'R',h:'2nd payment',ty:'num',min:0},{c:'S',h:'Period',ty:'int',min:1,max:24},{c:'T',h:'3rd payment',ty:'num',min:0},{c:'U',h:'Period',ty:'int',min:1,max:24}],note:'Row 3 for a new mortgage approved by the bank.'},
+  {t:'Dividends',r:[16,16],rowT:'Dividends ($)',cols:[{c:'E',h:'Amount',ty:'num',min:0}]}]},
+ {id:'People',t:'People',owner:'cpo',tables:[
+  {t:'Salary per zone',r:[3,7],lab:['A'],cols:[{c:'B',h:'Salary ($)',ty:'num',min:0}],note:'Below the zone minimum = strikes.'},
+  {t:'Labour benefits',r:[3,9],lab:['E'],cols:[{c:'F',h:'Amount',ty:'num',min:0}],note:'Benefits reset every period: re-enter them each time.'}]},
+ {id:'ESG',t:'ESG',owner:'cpo',tables:[
+  {t:'Abatement',r:[3,8],lab:['A'],cols:[{c:'B',h:'Amount',ty:'num',min:0}]}]}];
+// Machines are new rows only from this row on (rows above are the installed base in the template)
+const NEWROW={Production:11,Finance:5};
+const dk=(sh,r,c)=>'Dec_'+sh+'!'+(r-1)+','+cn(c);
+const dv_=k=>{const m=M.finance;return m?val(m,k):null};
+function plantZones(){const z=new Set();ZN.forEach((n,i)=>{const b=dv_(dk('Production',3+i,'B')),c=dv_(dk('Production',3+i,'C'));if((+b||0)+(+c||0)>0)z.add(n)});return z}
+// Where a decision cell gets its value: a link from a role model, or typed here
+function srcOf(k){const fm=M.finance;const l=fm&&fm.linked[k];if(!l)return null;const L=l.L,D=cellsOf(L.dst),S_=cellsOf(L.src),sm=M[S_.mid];let sk=null;
+ if(!L.fn&&!L.kind){const i=D.keys.indexOf(k);sk=S_.keys[i]}const inv=L.inv||(L.map?null:(v=>v));
+ return {L,sk,sm,mid:S_.mid,ed:!!(sk&&inv&&sm&&sm.inp.has(sk)),inv,role:ROLES.find(R=>R.model===S_.mid)}}
+function parseF(col,raw){raw=String(raw??'').trim();if(raw==='')return {v:col.ty==='enum'?null:0};
+ if(col.ty==='enum'){const o=col.opts.find(x=>String(x).toLowerCase()===raw.toLowerCase());return o===undefined?{err:'choose '+col.opts.join(' / ')}:{v:o}}
+ const t=raw.replace(/[\s,$]/g,'');if(!/^[-+]?\d*\.?\d+$/.test(t))return {err:'number expected'};const v=+t;
+ if(col.ty==='int'&&!Number.isInteger(v))return {err:'whole number expected'};
+ if(col.min!=null&&v<col.min)return {err:'minimum '+col.min};if(col.max!=null&&v>col.max)return {err:'maximum '+col.max};return {v}}
+function fwarn(col,k,v){const o=orig(M.finance,k);if(typeof v!=='number'||typeof o!=='number'||!o||!v)return '';
+ if(col.price&&Math.abs(v/o-1)>0.1)return 'price '+(v>o?'+':'')+Math.round((v/o-1)*100)+'% vs last decisions ('+o+'): abrupt change';
+ const r=Math.abs(v/o);return r>=5||r<=0.2?'×'+(r>=1?r.toFixed(1):'1/'+(1/r).toFixed(1))+' vs last decisions ('+o+'): typo?':''}
+function setDec(sc,col,k,raw){const p=parseF(col,raw);if(p.err)return p.err;const s=srcOf(k);
+ if(s){if(!s.ed)return 'computed by the '+(s.role?s.role.t:'')+' model: change it there';const R=s.role,ov={...roleState(R.id).ov},nv=s.inv(p.v);if(nv===orig(s.sm,s.sk))delete ov[s.sk];else ov[s.sk]=nv;put(R.id,{ov});return ''}
+ if(sc.owner==='cfo'){const ov={...roleState('cfo').ov};if(p.v===orig(M.finance,k))delete ov[k];else ov[k]=p.v;put('cfo',{ov});return ''}
+ const x={...(roleState(sc.owner).x||{})};if(p.v===orig(M.finance,k))delete x[k];else x[k]=p.v;put(sc.owner,{x});return ''}
+// Values typed on a decision screen (not coming from a model) are applied last, on the CFO model's Dec_ sheets
+function applyX(){const m=M.finance;if(!m)return;m.xap=m.xap||{};const want={};for(const R of ROLES){const x=roleState(R.id).x||{};for(const k in x)if(!m.linked[k])want[k]=x[k]}
+ const hf=m.hf,cfo=roleState('cfo').ov,at=k=>{const p=split(k);return {sheet:hf.getSheetId(p.s),row:p.r,col:p.c}};
+ hf.batch(()=>{for(const k in m.xap)if(!(k in want)){hf.setCellContents(at(k),[[k in cfo?cfo[k]:orig(m,k)]]);delete m.xap[k]}
+  for(const k in want){if(m.xap[k]===want[k])continue;hf.setCellContents(at(k),[[want[k]]]);m.xap[k]=want[k]}})}
+function rowsOf(sc,T){const pz=T.plant?plantZones():null,o=[];let blank=0;
+ for(let r=T.r[0];r<=T.r[1];r++){if(pz){const z=dv_(dk(sc.id,r,T.plant));if(!pz.has(z))continue}
+  if(T.list){const full=T.cols.some(c=>{const v=dv_(dk(sc.id,r,c.c));return v!=null&&v!==''&&v!==0});if(!full){if(blank++>=1&&!(addRows[sc.id+T.t]>=blank))continue}}
+  o.push(r)}return o}
+let addRows={},fErr={},exImp=null;
+// Cross-field checks: things ExSim refuses or that cost money
+function scChecks(sc){const W=[],g=(r,c)=>dv_(dk(sc.id,r,c));
+ if(sc.id==='Production'){const pz=plantZones();ZN.forEach((z,i)=>{if((+g(3+i,'D')||0)>(+g(3+i,'B')||0))W.push(z+': selling more plant modules than owned')});
+  const inst={};for(let r=3;r<=20;r++){const z=g(r,'W'),t=g(r,'X');if(!z||!t)continue;const n=(+g(r,'Z')||0)-(+g(r,'AA')||0);if((+g(r,'AA')||0)>(+g(r,'Z')||0))W.push('Row '+r+': more machines to sell than installed');inst[z+'|'+t]=(inst[z+'|'+t]||0)+n}
+  const al={};for(let r=3;r<=42;r++){const z=g(r,'AD'),t=g(r,'AF');if(!z||!t||t==='Crew')continue;al[z+'|'+t]=(al[z+'|'+t]||0)+(+g(r,'AG')||0)}
+  for(const k in al)if(al[k]>(inst[k]||0))W.push(k.replace('|',' ')+': '+al[k]+' machines assigned to sections, '+(inst[k]||0)+' available');
+  for(let r=4;r<=28;r++){const z=g(r,'G');if(!pz.has(z)&&(+g(r,'I')||0)>0)W.push(z+' '+g(r,'H')+': production target in a zone without plant')}}
+ if(sc.id==='Logistics'){const seen={};for(let r=3;r<=30;r++){const f=g(r,'D'),o=g(r,'E'),d=g(r,'F'),t=g(r,'H'),q=+g(r,'I')||0;if(!o&&!q)continue;
+  if(o&&o===d)W.push('Row '+r+': origin = destination');if(q&&(!f||!o||!d||!t))W.push('Row '+r+': incomplete shipment');const k=[f,o,d,t].join('|');if(seen[k])W.push('Rows '+seen[k]+' and '+r+': same fortnight, route and transport (merge them)');seen[k]=r}}
+ if(sc.id==='Marketing'){for(let r=3;r<=7;r++){if(!(+g(r,'N'))&&(+g(r,'S')||0)>0)W.push(g(r,'Q')+': salespeople but no price')}}
+ if(sc.id==='People'){let s=0;for(let r=3;r<=9;r++)s+=+g(r,'F')||0;if(!s)W.push('All benefits are 0: they reset every period, re-enter them')}
+ if(sc.id==='ESG'){const v=+g(5,'B')||0;if(v>100)W.push('Green electricity above 100%')}
+ if(sc.id==='Finance'){let c=0;for(const col of range('B','I')){c+=+g(4,col)||0}if(Math.abs(c)>0)W.push('Net credit-line change over the period: '+fmtK({money:1},c)+' (check it stays under the bank limit)')}
+ return W}
+function fieldHtml(sc,T,col,r,ro){const k=dk(sc.id,r,col.c),v=dv_(k),s=srcOf(k),isNew=NEWROW[sc.id]&&r>=NEWROW[sc.id],lock=ro||(col.newOnly&&NEWROW[sc.id]&&!isNew)||(s&&!s.ed);
+ const w=typeof v==='number'?fwarn(col,k,v):'',e=fErr[k],cls=[s?(s.ed?'lnk':'lnkro'):'',w?'warn':'',e?'err':''].join(' ');
+ const tip=s?('From '+(s.role?s.role.t+' model':'link')+': '+s.L.l+(s.ed?' (editing here changes the model input)':' (computed: change it in the model)')):(e||w||'');
+ if(lock)return `<td class="${cls}" title="${esc(tip)}">${esc(v==null?'':typeof v==='number'?v.toLocaleString('en-US'):v)}</td>`;
+ if(col.ty==='enum')return `<td class="${cls}" title="${esc(tip)}"><select data-dk="${k}" data-sc="${sc.id}" data-t="${esc(T.t)}" data-c="${col.c}">${v==null||v===''?'<option></option>':''}${col.opts.map(o=>`<option${String(o)===String(v)?' selected':''}>${esc(o)}</option>`).join('')}</select></td>`;
+ return `<td class="${cls}" title="${esc(tip)}"><input data-dk="${k}" data-sc="${sc.id}" data-t="${esc(T.t)}" data-c="${col.c}" value="${esc(v==null?'':v)}" inputmode="decimal"></td>`}
+function tableHtml(sc,T,ro){const rows=rowsOf(sc,T),labH=T.labH||(T.lab||[]).map(c=>dv_(dk(sc.id,2,c))||'');
+ return `<h4>${esc(T.t)}</h4>${T.note?`<p class="sub">${esc(T.note)}</p>`:''}<div class="scroll"><table class="dec"><thead><tr>${T.rowT?'<th></th>':''}${labH.map(h=>`<th>${esc(h)}</th>`).join('')}${T.cols.map(c=>`<th>${esc(c.h)}</th>`).join('')}</tr></thead><tbody>
+ ${rows.map(r=>`<tr>${T.rowT?`<th>${esc(T.rowT)}</th>`:''}${(T.lab||[]).map(c=>`<th>${esc(dv_(dk(sc.id,r,c))??'')}</th>`).join('')}${T.cols.map(c=>fieldHtml(sc,T,c,r,ro)).join('')}</tr>`).join('')}</tbody></table></div>
+ ${T.list&&!ro?`<button class="small ghost" data-addrow="${esc(sc.id+T.t)}">+ Add a row</button>`:''}`}
+function screenHtml(sc,ro){const O=roleOf(sc.owner),st=roleState(sc.owner),W=scChecks(sc),lk=ro||st.final;
+ const imp=impacts&&impacts.res[sc.owner];
+ return `<section class="scr" id="s-${sc.id}"><div class="scrh"><h3>${esc(sc.t)}</h3><span class="pill ${st.final?'fin':''}">${esc(O.t)} · ${esc(O.who)} · ${st.final?'final':'draft'}</span></div>
+ ${W.length?`<ul class="chk">${W.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'<p class="ok2">No consistency issue found.</p>'}
+ ${sc.tables.map(T=>tableHtml(sc,T,lk)).join('')}
+ <details class="impd"><summary>Impact on the other roles</summary><ul>${LINKS.filter(L=>L.from===sc.owner).map(L=>`<li>To <b>${esc(roleOf(L.to)?.t||L.to)}</b>: ${esc(L.l)}${L.idle?' <span class="sub">(waiting)</span>':''}</li>`).join('')||'<li class="sub">No link.</li>'}</ul>
+ ${imp?`<table class="lk"><tbody>${KPIS.map((K,i)=>imp[i]?`<tr><td>${esc(K.l)}</td><td>${esc((imp[i]>0?'+':'')+fmtK(K,imp[i]))}</td></tr>`:'').join('')}</tbody></table>`:'<button class="small ghost" id="impbtn">Compute the impact of '+esc(O.t)+'’s inputs on every KPI</button>'}</details></section>`}
+const DECSTYLE=`<style>.dec{border-collapse:collapse;font-size:14px;margin:4px 0 8px}.dec th,.dec td{border:1px solid var(--line);padding:3px 6px;text-align:left;white-space:nowrap}.dec thead th{background:var(--soft);font-weight:600}.dec td input,.dec td select{width:100%;min-width:70px;font:14px Inter,sans-serif;border:0;background:var(--inp);color:var(--ink);padding:4px}.dec td.lnk input,.dec td.lnk select{background:light-dark(#efe3ff,#3a2a5c)}.dec td.lnkro{background:light-dark(#f3eefb,#2a2240);color:var(--mute)}.dec td.warn{outline:2px solid #e0a000}.dec td.err{outline:2px solid var(--bad)}.scr{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:14px 0}.scrh{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.scrh h3{margin:0}.chk{color:var(--bad);margin:6px 0}.ok2{color:var(--ok);margin:6px 0;font-size:14px}.scr h4{margin:12px 0 2px;font:600 15px Inter,sans-serif}.impd{margin-top:8px}.subnav{display:flex;gap:6px;margin:6px 0 10px}.subnav button.on{background:var(--acc);color:#fff}.jump{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}.gap-r{color:var(--bad);font-weight:600}.gap-a{color:#b07800;font-weight:600}.gap-g{color:var(--ok)}.btnlike{cursor:pointer;border:1px solid var(--line);border-radius:8px;padding:8px 12px}</style>`;
+const LEG=`<div class="legend"><span style="--sw:var(--inp)">Type here</span><span style="--sw:light-dark(#efe3ff,#3a2a5c)">From the role’s model (editing changes the model input)</span><span style="--sw:light-dark(#f3eefb,#2a2240)">Computed by a model: change it in the Model view</span></div>`;
+function decView(R){const scs=SCREENS.filter(s=>s.owner===R.id);
+ return `${LEG}<div class="bar"><button class="ghost small" data-xdl="${R.id}">Download ExSim upload file (${esc(R.t)})</button><span class="sub">Upload it in ExSim from the ${esc(scs.map(s=>s.id).join(' / '))} page, then download it back and check it below.</span></div>${exImpPanel()}${scs.map(s=>screenHtml(s,false)).join('')}`}
+function exsimView(){const fin=SCREENS.filter(s=>roleState(s.owner).final).length;
+ return `${DECSTYLE}<h2>ExSim decisions · period ${esc(curP())}</h2><p class="sub">All decision screens in the ExSim order. ${fin}/${SCREENS.length} screens marked final by their owner.</p>
+ <div class="bar"><button data-xdl="all">Download the ExSim upload file (whole company)</button><label class="ghost small btnlike">Check a file downloaded from ExSim<input type="file" id="xchk" accept=".xlsx" hidden></label></div>${exImpPanel()}${LEG}
+ <div class="jump">${SCREENS.map(s=>`<a href="#exsim" data-jump="s-${s.id}" class="pill ${roleState(s.owner).final?'fin':''}">${esc(s.id)}${scChecks(s).length?' ⚠':''}</a>`).join('')}</div>${SCREENS.map(s=>screenHtml(s,false)).join('')}`}
+// ExSim upload file: one EXSIM cover sheet + one sheet per screen, same cells as the template
+async function exsimFile(which){const X=await loadXL(),wb=new X.Workbook(),m=M.finance,scs=which==='all'?SCREENS:SCREENS.filter(s=>s.owner===which);
+ const cov=wb.addWorksheet('EXSIM'),c0=(m.data.sheets['Dec_EXSIM']||[]);c0.forEach((row,r)=>row.forEach((v,c)=>{if(v!=null&&v!=='')cov.getCell(r+1,c+1).value=v}));
+ cov.getCell('B2').value='EXSIM';cov.getCell('A5').value='Period';cov.getCell('B5').value=curP();cov.getCell('B7').value='VERSION';cov.getCell('C7').value=20251127;cov.getCell('B8').value='Please only modify cells highlighted with the colors below';
+ cov.getCell('B9').fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFFF2CC'}};cov.getCell('C9').fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFCD5B4'}};
+ for(let i=1;i<=24;i++)if(cov.getCell(10,i).value!=null)cov.getCell(10,i).value=null;
+ for(const sc of scs){const ws=wb.addWorksheet(sc.id),sid=m.hf.getSheetId('Dec_'+sc.id),vals=m.hf.getSheetValues(sid);
+  vals.forEach((row,r)=>row.forEach((v,c)=>{if(v===''||v==null||(typeof v==='object'))return;ws.getCell(r+1,c+1).value=v}));
+  for(const T of sc.tables)for(let r=T.r[0];r<=T.r[1];r++)for(const col of T.cols){if(T.list&&r>(T.r[0]+12)&&dv_(dk(sc.id,r,col.c))==null)continue;ws.getCell(r,cn(col.c)+1).fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFFF2CC'}}}}
+ const buf=await wb.xlsx.writeBuffer(),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+ a.download=`Allegro_ExSim_upload_P${curP()}_${which==='all'?'company':roleOf(which).t.replace(/\W+/g,'_')}.xlsx`;document.body.appendChild(a);a.click();a.remove()}
+// Check a file downloaded from ExSim against the cockpit
+async function exsimCheck(file){const X=await loadXL(),wb=new X.Workbook();await wb.xlsx.load(await file.arrayBuffer());const diff=[];let n=0;
+ for(const sc of SCREENS){const ws=wb.getWorksheet(sc.id);if(!ws)continue;for(const T of sc.tables)for(let r=T.r[0];r<=T.r[1];r++)for(const col of T.cols){let a=ws.getCell(r,cn(col.c)+1).value;if(a&&typeof a==='object')a=a.result??a.text??null;const b=dv_(dk(sc.id,r,col.c));n++;
+  const z=v=>v==null||v===''?0:v;if(String(z(a))!==String(z(b))&&!(typeof z(a)==='number'&&typeof z(b)==='number'&&Math.abs(z(a)-z(b))<1e-6))diff.push({sc:sc.id,t:T.t,r,h:col.h,ex:a,ck:b})}}
+ exImp={file:file.name,n,diff};render()}
+function exImpPanel(){if(!exImp)return '';return `<div class="box" style="border:2px solid var(--acc)"><b>Check of ${esc(exImp.file)}</b>: ${exImp.diff.length?exImp.diff.length+' difference(s) between ExSim and the cockpit':'ExSim holds exactly the cockpit decisions'} (${exImp.n} cells compared). <button class="small ghost" id="xchkno">Close</button>
+ ${exImp.diff.length?`<div class="scroll" style="max-height:320px;overflow:auto"><table class="lk"><thead><tr><th>Screen</th><th>Table</th><th>Row</th><th>Field</th><th>In ExSim</th><th>In the cockpit</th></tr></thead><tbody>${exImp.diff.slice(0,300).map(d=>`<tr><td>${esc(d.sc)}</td><td>${esc(d.t)}</td><td>${d.r}</td><td>${esc(d.h)}</td><td><b>${esc(d.ex??'')}</b></td><td>${esc(d.ck??'')}</td></tr>`).join('')}</tbody></table></div>`:''}</div>`}
+// ---------- Results vs model ----------
+// Model value behind each result key (keys from the results thread); zones: center, west, north, east, south
+const RK=[
+ {k:'net_sales',l:'Net sales',r:'cfo',m:'finance',f:'Panel!B22',money:1},
+ {k:'net_profit',l:'Net profit',r:'cfo',m:'finance',f:'Panel!B24',money:1},
+ {k:'lowest_cash',l:'Lowest cash',r:'cfo',m:'finance',f:'Panel!B8',money:1},
+ {k:'emergency_loan',l:'Emergency loan',r:'cfo',m:'finance',f:'Panel!B7',money:1},
+ {k:'line_of_credit',l:'Credit line at close',r:'cfo',m:'finance',f:'Panel!B12',money:1},
+ ...[['center',42],['west',56],['north',70],['east',84],['south',98]].map(([z,h])=>({k:'units_sold_'+z,l:'Units sold, '+z,r:'cmo',m:'finance',f:'Calc_Ventas!L'+(h+6)})),
+ {k:'thrown_units',l:'Units thrown away',r:'clo',m:'finance',f:'Panel!B16'},
+ {k:'units_produced_total',l:'Units produced',r:'coo',m:'coo',f:'Dashboard!D5'},
+ {k:'co2_net_kg',l:'Net CO2 (kg)',r:'cpo',m:'cpo_cso',f:'Dashboard!E8'},{k:'co2_intensity',l:'CO2 per unit (kg)',r:'cpo',m:'cpo_cso',f:'Dashboard!E9'}];
+let RES=null,resErr='',resSel='';
+async function loadResults(){try{const j=await rpc('list_results',{p_code:code});RES=(Array.isArray(j)?j:[]).filter(x=>x.report==='KPI');resErr=''}catch(e){RES=[];resErr=e.message}render()}
+function rkModel(K,P){const sn=(roleState('ceo').snap||{})[P];if(sn&&K.k in sn)return {v:sn[K.k],src:'frozen'};return {v:cv(K.m,K.f),src:'live'}}
+function resultsView(){if(!RES){loadResults();return '<p class="status">Loading results…</p>'}
+ const runs=RES.map(x=>({id:x.period+' · '+x.run,P:x.period,kp:(x.parsed&&(x.parsed.kpis||x.parsed))||{}}));if(!resSel&&runs.length)resSel=runs[runs.length-1].id;const run=runs.find(x=>x.id===resSel);
+ const head=`${DECSTYLE}<h2>Results vs model</h2><p class="sub">Actual ExSim results compared with what the cockpit modelled. Model values are frozen per period with the button below; without it, the live model is used.</p>${resErr?`<p class="status bad">Results not available: ${esc(resErr)}</p>`:''}
+ <div class="bar"><select id="ressel">${runs.map(x=>`<option${x.id===resSel?' selected':''}>${esc(x.id)}</option>`).join('')}</select><button class="ghost small" id="snapbtn">Freeze model values for period ${esc(curP())}</button><button class="ghost small" id="resre">Reload results</button></div>`;
+ if(!run)return head+'<p class="sub">No result yet.</p>';
+ const rows=RK.map(K=>{const a=run.kp[K.k],mo=rkModel(K,run.P),mv=mo.v;const g=num(a)&&num(mv)&&mv!==0?(a-mv)/Math.abs(mv):null;return {K,a,mv,src:mo.src,g}});
+ const cl=g=>g==null?'':Math.abs(g)>0.2?'gap-r':Math.abs(g)>0.1?'gap-a':'gap-g';
+ const top=rows.filter(x=>x.g!=null).sort((a,b)=>Math.abs(b.g)-Math.abs(a.g)).slice(0,5);
+ const byRole=ROLES.map(R=>{const rr=rows.filter(x=>x.K.r===R.id&&x.g!=null);return {R,n:rr.length,bad:rr.filter(x=>Math.abs(x.g)>0.2).length,avg:rr.length?rr.reduce((t,x)=>t+Math.abs(x.g),0)/rr.length:null}});
+ return head+`<div class="box"><h3 style="margin-top:0">CEO summary · ${esc(run.id)}</h3><ul>${top.map(x=>`<li>${esc(x.K.l)} (${esc(roleOf(x.K.r).t)}): actual ${esc(fmtK(x.K,x.a))} vs model ${esc(fmtK(x.K,x.mv))}, <span class="${cl(x.g)}">${x.g>0?'+':''}${Math.round(x.g*100)}%</span></li>`).join('')||'<li class="sub">No comparable KPI.</li>'}</ul>
+ <table class="lk"><thead><tr><th>Role</th><th>KPIs compared</th><th>Gaps above 20%</th><th>Mean absolute gap</th></tr></thead><tbody>${byRole.filter(x=>x.n).map(x=>`<tr><td>${esc(x.R.t)}</td><td>${x.n}</td><td class="${x.bad?'gap-r':''}">${x.bad}</td><td>${Math.round(x.avg*100)}%</td></tr>`).join('')}</tbody></table></div>
+ ${ROLES.map(R=>{const rr=rows.filter(x=>x.K.r===R.id);if(!rr.length)return '';return `<h3>${esc(R.t)} · ${esc(R.who)}</h3><table class="lk"><thead><tr><th>KPI</th><th>Model</th><th>Actual</th><th>Gap</th></tr></thead><tbody>${rr.map(x=>`<tr><td>${esc(x.K.l)}</td><td>${esc(fmtK(x.K,x.mv))}${x.src==='live'?' <span class="sub">live</span>':''}</td><td>${esc(fmtK(x.K,x.a))}</td><td class="${cl(x.g)}">${x.g==null?'–':(x.g>0?'+':'')+Math.round(x.g*100)+'%'}</td></tr>`).join('')}</tbody></table>`}).join('')}
+ <details><summary>Other actual results (${Object.keys(run.kp).filter(k=>!RK.some(K=>K.k===k)).length})</summary><table class="lk"><tbody>${Object.entries(run.kp).filter(([k])=>!RK.some(K=>K.k===k)).map(([k,v])=>`<tr><td>${esc(k)}</td><td>${esc(Array.isArray(v)?v.map(x=>fmtK({},x)).join(' · '):fmtK({},v))}</td></tr>`).join('')}</tbody></table></details>`}
+function decEvents(){
+ view.addEventListener('change',e=>{const el=e.target.closest('[data-dk]');if(el){const sc=SCREENS.find(s=>s.id===el.dataset.sc),T=sc.tables.find(t=>t.t===el.dataset.t),col=T.cols.find(c=>c.c===el.dataset.c),k=el.dataset.dk;
+   const er=setDec(sc,col,k,el.value);if(er){fErr[k]=er;render();setStatus(el.dataset.sc+' · '+col.h+': '+er+'. Not saved.',true)}else{delete fErr[k];render()}return}
+  if(e.target.id==='xchk'&&e.target.files[0]){exsimCheck(e.target.files[0]).catch(er=>setStatus('Check failed: '+er.message,true));e.target.value='';return}
+  if(e.target.id==='ressel'){resSel=e.target.value;render()}});
+ view.addEventListener('keydown',e=>{const el=e.target.closest&&e.target.closest('input[data-dk]');if(el&&e.key==='Enter'){e.preventDefault();el.blur()}});
+ view.addEventListener('click',e=>{const a=e.target.closest('[data-addrow]');if(a){addRows[a.dataset.addrow]=(addRows[a.dataset.addrow]||1)+1;render();return}
+  const x=e.target.closest('[data-xdl]');if(x){x.disabled=true;exsimFile(x.dataset.xdl).catch(er=>setStatus('Export failed: '+er.message,true)).finally(()=>{x.disabled=false});return}
+  const j=e.target.closest('[data-jump]');if(j){e.preventDefault();document.getElementById(j.dataset.jump)?.scrollIntoView({behavior:'smooth'});return}
+  const sv=e.target.closest('[data-sub]');if(sv){subOf[cur()]=sv.dataset.sub;render();return}
+  if(e.target.id==='xchkno'){exImp=null;render();return}
+  if(e.target.id==='resre'){RES=null;render();return}
+  if(e.target.id==='snapbtn'){const P=curP(),o={};RK.forEach(K=>{const v=cv(K.m,K.f);if(num(v))o[K.k]=v});put('ceo',{snap:{...(roleState('ceo').snap||{}),[P]:o}});setStatus('Model values frozen for period '+P+'.');render();return}})}
+const subOf={};
+
+const view=document.getElementById('view');decEvents();
+view.addEventListener('click',e=>{
+ const td=e.target.closest('td[data-k]');if(td&&td.isConnected&&!e.target.closest('input,select')){if(editing){editing=null}edit(td);return}
+ if(e.target.id==='xexp'){const R=roleOf(cur());xlExport(R).catch(er=>setStatus('Export failed: '+er.message,true));return}
+ if(e.target.id==='impno'){imp=null;render();return}
+ if(e.target.id==='impok'&&imp){const R=roleOf(imp.rid),m=M[R.model],ov={...roleState(R.id).ov};for(const x of imp.ch){if(x.nw==null&&orig(m,x.k)==null)delete ov[x.k];else if(x.nw===orig(m,x.k))delete ov[x.k];else ov[x.k]=x.nw}const n=imp.ch.length;imp=null;put(R.id,{ov});render();setStatus(n+' change(s) imported and saved for the team.');return}
+ if(e.target.id==='scsave'){const n=document.getElementById('scname').value.trim();if(!n){scenMsg='Give the scenario a name first.';render();return}e.target.disabled=true;e.target.textContent='Saving…';scenSave(n);return}
+ const sl=e.target.closest('[data-sload]');if(sl){if(!sl.dataset.sure){sl.dataset.sure=1;sl.textContent='Confirm: replace everyone’s inputs';return}sl.disabled=true;sl.textContent='Loading…';scenLoad(+sl.dataset.sload);return}
+ if(e.target.id==='obladd'){put('ceo',{obl:[...oblList(),{p:curP()+2,l:'New obligation',a:0}]});render();return}
+ const od=e.target.closest('[data-obldel]');if(od){const L=oblList().filter((_,i)=>i!==+od.dataset.obldel);put('ceo',{obl:L});render();return}
+ const sc=e.target.closest('[data-scmp]');if(sc){const id=+sc.dataset.scmp;if(sc.checked){if(scenSel.size>=3){sc.checked=false;return}scenSel.add(id)}else scenSel.delete(id);render();return}
+ if(e.target.id==='impbtn'){e.target.textContent='Computing…';setTimeout(()=>{computeImpacts();render()},30);return}
+ const sb=e.target.closest('[data-sheet]');if(sb){sheetOf[cur()]=sb.dataset.sheet;render();return}
+ const rv=e.target.closest('[data-revert]');if(rv){const id=cur(),ov={...roleState(id).ov};delete ov[rv.dataset.revert];put(id,{ov});render();return}
+ if(e.target.id==='final'){const id=cur(),w=warnsOf(roleOf(id));if(w.length&&!e.target.dataset.sure){e.target.dataset.sure=1;e.target.textContent='Confirm: '+w.length+' flagged value(s) are right';setStatus('Check the red-outlined cells, then confirm.',true);return}
+  put(id,{final:true,finalBy:me,finalAt:new Date().toISOString()});render()}
+ if(e.target.id==='unlock'){put(cur(),{final:false,finalBy:null,finalAt:null});render()}});
+view.addEventListener('keydown',e=>{const td=e.target.matches&&e.target.matches('td[data-k]')?e.target:null;if(td&&td.isConnected&&(e.key==='Enter'||e.key.length===1)&&!editing){e.preventDefault();edit(td)}});
+view.addEventListener('input',e=>{if(e.target.id==='notes'){put('ceo',{notes:e.target.value})}});
+view.addEventListener('change',e=>{if(e.target.id==='ximp'&&e.target.files[0]){const R=roleOf(cur());xlImport(R,e.target.files[0]).catch(er=>setStatus('Import failed: '+er.message,true));e.target.value='';return}
+ const ob=e.target.closest('[data-obl]');if(ob){const L=oblList().map(o=>({...o})),i=+ob.dataset.obl,f=ob.dataset.f;L[i][f]=f==='l'?ob.value:(+ob.value||0);put('ceo',{obl:L});render();return}
+ if(e.target.id==='cbuf'){const b=Math.max(0,Math.min(100,+e.target.value||0))/100;put('ceo',{buf:b});render()}});
+addEventListener('hashchange',()=>{const k=location.hash.match(/^#k=([\w-]+)$/);if(k){try{localStorage.setItem('al_code',k[1])}catch(e){}location.replace(location.pathname);return}editing=null;if(!document.getElementById('app').hidden)render()});
+if(code&&me){document.getElementById('gname').value=me;start()}
+}
+</script>
+</body>
+</html>
