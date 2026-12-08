@@ -142,7 +142,26 @@ const LINKS=[
  {id:'L24',from:'cpo',to:'cfo',l:'New solar panels',src:'cpo_cso|CSO_Abatement!B6',dst:'finance|Dec_ESG!B3'},
  {id:'L25',from:'cpo',to:'cfo',l:'New trees (groups of 80)',src:'cpo_cso|CSO_Abatement!B9',dst:'finance|Dec_ESG!B4'},
  {id:'L26',from:'cpo',to:'cfo',l:'Green electricity (%)',src:'cpo_cso|CSO_Abatement!B7',dst:'finance|Dec_ESG!B5',map:v=>typeof v==='number'?Math.round(v*1000)/10:v},
- {id:'L27',from:'cpo',to:'cfo',l:'CO2 credits by commitment',src:'cpo_cso|CSO_Abatement!B10:B11',dst:'finance|Dec_ESG!B6:B8',fn:([q,h])=>{const o=[0,0,0];const i=Math.max(1,Math.min(3,Math.round(+h||1)))-1;o[i]=+q||0;return o}}];
+ {id:'L27',from:'cpo',to:'cfo',l:'CO2 credits by commitment',src:'cpo_cso|CSO_Abatement!B10:B11',dst:'finance|Dec_ESG!B6:B8',fn:([q,h])=>{const o=[0,0,0];const i=Math.max(1,Math.min(3,Math.round(+h||1)))-1;o[i]=+q||0;return o}},
+ {id:'L28',from:'coo',to:'cpo',l:'Machines per section, Center',src:'coo|Capacity & Layout!F17:F23',dst:'cpo_cso|CPO_Workforce!B6:B12'},
+ {id:'L29',from:'coo',to:'cpo',l:'Machines per section, West',src:'coo|Capacity & Layout!F25:F31',dst:'cpo_cso|CPO_Workforce!C6:C12'},
+ {id:'L30',from:'coo',to:'cpo',l:'Assembly crews (3 workers each), Center',src:'coo|Capacity & Layout!F24',dst:'cpo_cso|CPO_Workforce!B13',map:v=>typeof v==='number'?Math.round(v/3):v},
+ {id:'L31',from:'coo',to:'cpo',l:'Assembly crews (3 workers each), West',src:'coo|Capacity & Layout!F32',dst:'cpo_cso|CPO_Workforce!C13',map:v=>typeof v==='number'?Math.round(v/3):v},
+ {id:'L32',from:'coo',to:'cpo',l:'Overtime fortnights, Center',src:'coo|Production!E4:U11',dst:'cpo_cso|CPO_Workforce!B30',fn:otCount},
+ {id:'L33',from:'coo',to:'cpo',l:'Overtime fortnights, West',src:'coo|Production!E12:U19',dst:'cpo_cso|CPO_Workforce!C30',fn:otCount},
+ {id:'L34',from:'coo',to:'cpo',l:'Units produced, Center (CO2)',src:'coo|Production!W4:W11',dst:'cpo_cso|CSO_Emissions!B6',kind:'sum'},
+ {id:'L35',from:'coo',to:'cpo',l:'Units produced, West (CO2)',src:'coo|Production!W12:W19',dst:'cpo_cso|CSO_Emissions!C6',kind:'sum'},
+ {id:'L36',from:'coo',to:'cpo',l:'Plant modules built (CO2)',src:'coo|Capacity & Layout!C42:C43',dst:'cpo_cso|CSO_Emissions!B43',kind:'sum'},
+ {id:'L37',from:'proc',to:'cpo',l:'Parts A and B bought per supplier, in units (CO2)',src:'procurement|4. (O) Procurement Output!B3:C32,E3:L32',dst:'cpo_cso|CSO_Emissions!B22:D23',fn:partsUnits},
+ {id:'L38',from:'clo',to:'cpo',l:'Shipments by route and mode (CO2)',src:'logistics|Upload!E3:I30',dst:'cpo_cso|CSO_Emissions!A48:C59',fn:shipRoutes}];
+// helpers for links that reshape data
+function otCount(sv){let n=0;for(let r=0;r<8;r++){if([0,4,8,12,16].some(o=>{const v=sv[r*17+o];return v===1||v==='1'}))n++}return [n]}
+function partsUnits(sv){const lab=sv.slice(0,60),q=sv.slice(60),SUP=['Supplier A','Supplier B','Supplier C'],SZ={'Part A':30,'Part B':12},o=[0,0,0,0,0,0];
+ for(let r=0;r<30;r++){const su=SUP.indexOf(lab[r*2]),pa=lab[r*2+1];if(su<0||!SZ[pa])continue;let b=0;for(let f=0;f<8;f++){const v=q[r*8+f];if(typeof v==='number')b+=v}o[(pa==='Part A'?0:3)+su]+=b*SZ[pa]}return o}
+const CSO_ROUTES=['Center-West','Center-North','Center-East','Center-South','West-North','West-East','West-South','North-East','North-South','East-South'];
+function shipRoutes(sv){const agg={};for(let r=0;r<28;r++){const [o,d,mat,tr,q]=sv.slice(r*5,r*5+5);if(!o||!d||typeof q!=='number'||!q)continue;
+  let rt=o+'-'+d;if(!CSO_ROUTES.includes(rt))rt=d+'-'+o;if(!CSO_ROUTES.includes(rt))continue;const md=tr==='Airplane'?'Air':tr;const k=rt+'|'+md;agg[k]=(agg[k]||0)+q}
+ const out=[];Object.entries(agg).slice(0,12).forEach(([k,q])=>{const [rt,md]=k.split('|');out.push(rt,md,q)});while(out.length<36)out.push(null);return out}
 // Key results read from each model (dir: +1 = higher is better)
 const KPIS=[
  {r:'cfo',m:'finance',f:'Panel!B8',l:'Lowest cash in the period',dir:1,money:1},
