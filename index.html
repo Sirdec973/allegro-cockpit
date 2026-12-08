@@ -127,7 +127,8 @@ const LINKS=[
  {id:'L10',from:'clo',to:'cfo',l:'Shipments',src:'logistics|Upload!D3:I30',dst:'finance|Dec_Logistics!D3:I30'},
  {id:'L11',from:'proc',to:'cfo',l:'Parts orders',src:'procurement|4. (O) Procurement Output!E3:L32',dst:'finance|Dec_Procurement!D3:K32'},
  {id:'L12',from:'proc',to:'cfo',l:'Pieces orders',src:'procurement|4. (O) Procurement Output!V3:V32',dst:'finance|Dec_Procurement!U3:U32'},
- {id:'L13',from:'cpo',to:'cfo',l:'Salaries by zone',src:'cpo_cso|CPO_Workforce!B28:F28',dst:'finance|Dec_People!B3:B7'}];
+ {id:'L13',from:'cpo',to:'cfo',l:'Salaries by zone',src:'cpo_cso|CPO_Workforce!B28:F28',dst:'finance|Dec_People!B3:B7'},
+ {id:'L14',from:'cmo',to:'cfo',l:'Product improvements (features)',src:'marketing|Innovation!C3:C16',dst:'finance|Dec_Innovation!C3:C16'}];
 // Key results read from each model (dir: +1 = higher is better)
 const KPIS=[
  {r:'cfo',m:'finance',f:'Panel!B8',l:'Lowest cash in the period',dir:1,money:1},
