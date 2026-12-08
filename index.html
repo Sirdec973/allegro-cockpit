@@ -56,6 +56,10 @@ button:disabled{opacity:.45;cursor:default}
 .grid td.ch{background:var(--chg);font-weight:600}
 .grid td.wa{box-shadow:inset 0 0 0 2px var(--bad)}
 .grid td.er{color:var(--bad)}
+.grid td.lk{background:light-dark(#efe3ff,#3a2a5c);color:light-dark(#4b1f8f,#e2ccff)}
+.grid td.im{background:light-dark(#ffeedd,#4a3520)}
+.kpi td.up{color:var(--ok);font-weight:600}.kpi td.dn{color:var(--bad);font-weight:600}
+.flow{border:1px solid var(--line);border-radius:8px;padding:6px;overflow-x:auto}.flow svg{display:block;min-width:640px;width:100%;height:auto}
 .grid td input,.grid td select{font:13px Inter,sans-serif;width:110px;padding:2px 4px;border:1px solid var(--acc);border-radius:4px;background:var(--bg);color:var(--ink)}
 aside .box{border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin-bottom:12px}
 aside ul{list-style:none;padding:0;margin:0;font-size:14px}
@@ -108,7 +112,36 @@ const ROLES=[
  {id:'cpo',who:'Pushpit',t:'CPO & CSO',model:'cpo_cso',start:'Dashboard',dash:'Dashboard'}];
 const E=window.AllegroEngine;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let code='',me='',S={roles:{},log:[]},M={},busy=false,pend={},timer=null,sheetOf={},editing=null;
+let code='',me='',S={roles:{},log:[]},M={},busy=false,pend={},timer=null,sheetOf={},editing=null,excl=null,impacts=null;
+// Links between models: source cells -> target cells (row-major, same count); kind 'sum' adds the source range into one cell
+const LINKS=[
+ {id:'L1',from:'cmo',to:'coo',l:'Demand by region',src:'marketing|Scenario 1 Expand!I3:I7',dst:'coo|Assumptions!B39:B43'},
+ {id:'L2',from:'cmo',to:'clo',l:'Demand by region',src:'marketing|Scenario 1 Expand!I3:I7',dst:'logistics|Inputs!C5:C9'},
+ {id:'L3',from:'cmo',to:'clo',l:'Price by region',src:'marketing|Scenario 1 Expand!N3:N7',dst:'logistics|Inputs!H5:H9'},
+ {id:'L4',from:'cmo',to:'cfo',l:'All marketing decisions',src:'marketing|Scenario 1 Expand!A3:AA100',dst:'finance|Dec_Marketing!A3:AA100',onlyInputs:1},
+ {id:'L5',from:'coo',to:'clo',l:'Output per fortnight, Center',src:'coo|Production!W4:W11',dst:'logistics|Inputs!C38:J38'},
+ {id:'L6',from:'coo',to:'clo',l:'Output per fortnight, West',src:'coo|Production!W12:W19',dst:'logistics|Inputs!C39:J39'},
+ {id:'L7',from:'coo',to:'proc',l:'Planned output, Center',src:'coo|Production!W4:W11',dst:'procurement|2. (I) Pieces BoM+Planning!B3',kind:'sum'},
+ {id:'L8',from:'coo',to:'proc',l:'Planned output, West',src:'coo|Production!W12:W19',dst:'procurement|2. (I) Pieces BoM+Planning!B4',kind:'sum'},
+ {id:'L9',from:'clo',to:'cfo',l:'Warehouse modules',src:'logistics|Upload!B3:B7',dst:'finance|Dec_Logistics!B3:B7'},
+ {id:'L10',from:'clo',to:'cfo',l:'Shipments',src:'logistics|Upload!D3:I30',dst:'finance|Dec_Logistics!D3:I30'},
+ {id:'L11',from:'proc',to:'cfo',l:'Parts orders',src:'procurement|4. (O) Procurement Output!E3:L32',dst:'finance|Dec_Procurement!D3:K32'},
+ {id:'L12',from:'proc',to:'cfo',l:'Pieces orders',src:'procurement|4. (O) Procurement Output!V3:V32',dst:'finance|Dec_Procurement!U3:U32'},
+ {id:'L13',from:'cpo',to:'cfo',l:'Salaries by zone',src:'cpo_cso|CPO_Workforce!B28:F28',dst:'finance|Dec_People!B3:B7'}];
+// Key results read from each model (dir: +1 = higher is better)
+const KPIS=[
+ {r:'cfo',m:'finance',f:'Panel!B8',l:'Lowest cash in the period',dir:1,money:1},
+ {r:'cfo',m:'finance',f:'Panel!B7',l:'Emergency loan',dir:-1,money:1},
+ {r:'cfo',m:'finance',f:'Panel!B22',l:'Net sales',dir:1,money:1},
+ {r:'cfo',m:'finance',f:'Panel!B24',l:'Net profit',dir:1,money:1},
+ {r:'coo',m:'coo',f:'Dashboard!D5',l:'Section 5 output (units)',dir:1},
+ {r:'coo',m:'coo',f:'Dashboard!J5',l:'Lost sales, COO view (units)',dir:-1},
+ {r:'coo',m:'coo',f:'Dashboard!D9',l:'Lowest projected cash, COO view',dir:1,money:1},
+ {r:'clo',m:'logistics',f:'sum:Summary!C15:C19',l:'Lost sales P7, CLO view (units)',dir:-1},
+ {r:'clo',m:'logistics',f:'sum:Summary!C20:C24',l:'Units thrown away P7',dir:-1},
+ {r:'proc',m:'procurement',f:'2. (I) Pieces BoM+Planning!O9',l:'Pieces cost',dir:-1,money:1},
+ {r:'cpo',m:'cpo_cso',f:'Dashboard!B11',l:'Total people cost',dir:-1,money:1},
+ {r:'cpo',m:'cpo_cso',f:'Dashboard!E8',l:'Net CO2 (kg)',dir:-1}];
 try{code=localStorage.getItem('al_code')||'';me=localStorage.getItem('al_me')||''}catch(e){}
 const hk=location.hash.match(/^#k=([\w-]+)$/);if(hk){code=hk[1];try{localStorage.setItem('al_code',code)}catch(e){}history.replaceState(null,'',location.pathname)}
 if(code)document.getElementById('codebox').hidden=true;
@@ -125,12 +158,35 @@ async function loadModel(id){
  const {hf}=E.build(data);
  const inp=new Set(data.inp),pct=new Set(data.pct);
  const nIn={};for(const k of data.inp){const sh=k.slice(0,k.lastIndexOf('!'));nIn[sh]=(nIn[sh]||0)+1}
- M[id]={data,hf,inp,pct,dv:data.dv||{},applied:{},nIn};return M[id]}
+ const base={};for(const n of Object.keys(data.sheets)){const sid=hf.getSheetId(n);base[n]=hf.getSheetValues(sid)}
+ M[id]={data,hf,inp,pct,dv:data.dv||{},applied:{},nIn,base,linked:{}};return M[id]}
+function cellsOf(spec){const [mid,ref]=spec.split('|');const i=ref.lastIndexOf('!');const sh=ref.slice(0,i),[a,b]=ref.slice(i+1).split(':');
+ const A=a.match(/([A-Z]+)(\d+)/),B=(b||a).match(/([A-Z]+)(\d+)/);const out=[];
+ for(let r=+A[2]-1;r<=+B[2]-1;r++)for(let c=E.col2n(A[1]);c<=E.col2n(B[1]);c++)out.push(sh+'!'+r+','+c);return {mid,keys:out}}
+function val(m,k){const p=split(k);const v=m.hf.getCellValue({sheet:m.hf.getSheetId(p.s),row:p.r,col:p.c});return v&&typeof v==='object'&&v.type?null:(v===''?null:v)}
+function applyLinks(){
+ const want={};
+ for(const L of LINKS){const S_=cellsOf(L.src),D=cellsOf(L.dst),sm=M[S_.mid],dm=M[D.mid];if(!sm||!dm)continue;
+  // a source that is still empty or all zero (model not filled yet) does not overwrite the target's own values
+  const sv=S_.keys.map(k=>val(sm,k));L.idle=!sv.some(v=>v!==null&&v!==0&&v!=='');if(L.idle&&!L.onlyInputs)continue;
+  if(L.kind==='sum'){let t=0;for(const v of sv)if(typeof v==='number')t+=v;(want[D.mid]=want[D.mid]||{})[D.keys[0]]={v:t,L}}
+  else S_.keys.forEach((k,i)=>{const dk=D.keys[i];if(!dk)return;if(L.onlyInputs&&!dm.inp.has(dk))return;const v=val(sm,k);if(L.onlyInputs&&v==null&&orig(sm,k)==null)return;(want[D.mid]=want[D.mid]||{})[dk]={v,L}})
+  // write this link's targets now so that downstream links read fresh values
+  const w=want[D.mid]||{},hf=dm.hf;hf.batch(()=>{for(const dk of D.keys){const x=w[dk];if(!x||x.L!==L)continue;if(dm.linked[dk]&&dm.linked[dk].v===x.v)continue;const p=split(dk);hf.setCellContents({sheet:hf.getSheetId(p.s),row:p.r,col:p.c},[[x.v]]);dm.linked[dk]={v:x.v,L}}})}
+ for(const mid in M){const m=M[mid],w=want[mid]||{};for(const k in m.linked)if(!w[k]){const p=split(k);m.hf.setCellContents({sheet:m.hf.getSheetId(p.s),row:p.r,col:p.c},[[orig(m,k)]]);delete m.linked[k];delete m.applied[k]}}}
+function recompute(){ROLES.forEach(applyRole);applyLinks()}
+function kpiVal(K){const m=M[K.m];if(!m)return null;let f=K.f,sum=false;if(f.startsWith('sum:')){sum=true;f=f.slice(4)}
+ const {keys}=cellsOf(K.m+'|'+f);let t=0;for(const k of keys){const v=val(m,k);if(typeof v==='number')t+=v;else if(!sum)return v}return t}
+function kpiBase(K){const m=M[K.m];if(!m)return null;let f=K.f,sum=false;if(f.startsWith('sum:')){sum=true;f=f.slice(4)}
+ const {keys}=cellsOf(K.m+'|'+f);let t=0;for(const k of keys){const p=split(k);const v=(m.base[p.s][p.r]||[])[p.c];if(typeof v==='number')t+=v;else if(!sum)return v}return t}
+function computeImpacts(){const now=KPIS.map(kpiVal),res={};
+ for(const R of ROLES){if(!Object.keys(roleState(R.id).ov).length)continue;excl=R.id;recompute();res[R.id]=KPIS.map((K,i)=>{const w=kpiVal(K);return typeof now[i]==='number'&&typeof w==='number'?now[i]-w:null})}
+ excl=null;recompute();impacts={at:Date.now(),res}}
 // key = "Sheet!r,c" (0-based)
 const split=k=>{const i=k.lastIndexOf('!');const [r,c]=k.slice(i+1).split(',').map(Number);return {s:k.slice(0,i),r,c}};
 const a1=k=>{const p=split(k);return p.s+'!'+E.n2col(p.c)+(p.r+1)};
 const orig=(m,k)=>{const p=split(k);const row=m.data.sheets[p.s][p.r];return row?row[p.c]:null};
-function roleState(id){const v=pend[id]||S.roles[id]?.v||{};return {ov:v.ov||{},final:!!v.final,finalBy:v.finalBy,finalAt:v.finalAt,notes:v.notes||''}}
+function roleState(id){const v=pend[id]||S.roles[id]?.v||{};return {ov:id===excl?{}:(v.ov||{}),final:!!v.final,finalBy:v.finalBy,finalAt:v.finalAt,notes:v.notes||''}}
 function applyRole(R){
  const m=M[R.model];if(!m)return;const ov=roleState(R.id).ov,hf=m.hf;
  hf.batch(()=>{for(const k in m.applied)if(!(k in ov)){const p=split(k);hf.setCellContents({sheet:hf.getSheetId(p.s),row:p.r,col:p.c},[[orig(m,k)]]);delete m.applied[k]}
@@ -175,9 +231,10 @@ function grid(R,sheet,ro,maxRows){
  const vals=hf.getSheetValues(sid),st=roleState(R.id),lock=ro||st.final;
  const nr=Math.min(vals.length,maxRows||400);let nc=0;for(let r=0;r<nr;r++)nc=Math.max(nc,vals[r].length);nc=Math.min(nc,60);
  let h='<div class="grid"><table><thead><tr><th></th>';for(let c=0;c<nc;c++)h+=`<th>${E.n2col(c)}</th>`;h+='</tr></thead><tbody>';
- for(let r=0;r<nr;r++){h+=`<tr><td class="rh">${r+1}</td>`;for(let c=0;c<nc;c++){const k=sheet+'!'+r+','+c,v=vals[r][c];const isIn=m.inp.has(k),ch=k in st.ov,w=ch?check(m,k,st.ov[k]):'';
-   const cls=[typeof v==='number'?'n':'',isIn?'in':'',ch?'ch':'',w?'wa':'',v&&v.type?'er':''].filter(Boolean).join(' ');
-   const t=fmt(m,k,v);h+=`<td${cls?` class="${cls}"`:''}${isIn&&!lock?` tabindex="0" data-k="${esc(k)}"`:''} title="${esc(E.n2col(c)+(r+1)+(ch?' · model value: '+fmt(m,k,orig(m,k)):'')+(w?' · '+w:''))}">${esc(t)}</td>`}h+='</tr>'}
+ for(let r=0;r<nr;r++){h+=`<tr><td class="rh">${r+1}</td>`;for(let c=0;c<nc;c++){const k=sheet+'!'+r+','+c,v=vals[r][c],lk=m.linked[k];const isIn=m.inp.has(k)&&!lk,ch=!lk&&k in st.ov,w=ch?check(m,k,st.ov[k]):'';
+   const b0=(m.base[sheet]&&m.base[sheet][r])?m.base[sheet][r][c]:null;const moved=!isIn&&!lk&&typeof v==='number'&&typeof b0==='number'&&Math.abs(v-b0)>1e-9*Math.max(1,Math.abs(b0));
+   const cls=[typeof v==='number'?'n':'',isIn?'in':'',ch?'ch':'',lk?'lk':'',moved?'im':'',w?'wa':'',v&&v.type?'er':''].filter(Boolean).join(' ');
+   const t=fmt(m,k,v);h+=`<td${cls?` class="${cls}"`:''}${isIn&&!lock?` tabindex="0" data-k="${esc(k)}"`:''} title="${esc(E.n2col(c)+(r+1)+(lk?' · linked from '+roleOf(lk.L.from).t+': '+lk.L.l:'')+(moved?' · file value: '+fmt(m,k,b0):'')+(ch?' · model value: '+fmt(m,k,orig(m,k)):'')+(w?' · '+w:''))}">${esc(t)}</td>`}h+='</tr>'}
  return h+'</tbody></table></div>'}
 function roleView(R){
  const m=M[R.model],st=roleState(R.id),r=S.roles[R.id];if(!m)return '<p class="status">Loading model…</p>';
@@ -189,9 +246,10 @@ function roleView(R){
  <div class="sheets">${names.map(n=>`<button data-sheet="${esc(n)}" class="${n===sh?'on':''} ${hid.has(n)?'hid':''}">${esc(n)}${m.nIn[n]?` <span class="cnt">✎ ${m.nIn[n]}</span>`:''}</button>`).join('')}</div>
  ${!m.nIn[sh]?`<p class="hint2">This sheet is results only (formulas). To change numbers, open a sheet marked ✎: ${names.filter(n=>m.nIn[n]&&!hid.has(n)).slice(0,6).map(n=>`<button class="small ghost" data-sheet="${esc(n)}">${esc(n)}</button>`).join(' ')}</p>`:''}
  ${st.final?'<p class="hint2">This model is marked final, so it is locked. Click “Reopen for edits” to change it.</p>':''}
- <div class="legend"><span style="--sw:var(--inp)">Input: click, type, Enter</span><span style="--sw:var(--chg)">Changed from the file</span><span style="--sw:var(--bad)">Check: likely typo</span></div>
+ <div class="legend"><span style="--sw:var(--inp)">Input: click, type, Enter</span><span style="--sw:var(--chg)">Changed here</span><span style="--sw:light-dark(#efe3ff,#3a2a5c)">Linked from another officer</span><span style="--sw:light-dark(#ffeedd,#4a3520)">Result moved vs the file</span><span style="--sw:var(--bad)">Check: likely typo</span></div>
  <div class="layout"><div id="gridbox">${grid(R,sh,false)}</div>
  <aside><div class="box"><h3 style="margin-top:0">Changes (${ov.length})</h3><ul>${ov.map(k=>`<li><span>${esc(a1(k))}<br><b>${esc(fmt(m,k,st.ov[k]))}</b> <span class="sub">was ${esc(fmt(m,k,orig(m,k)))}</span>${check(m,k,st.ov[k])?`<span class="w">${esc(check(m,k,st.ov[k]))}</span>`:''}</span>${st.final?'':`<button class="small ghost" data-revert="${esc(k)}">Undo</button>`}</li>`).join('')||'<li class="sub">None yet: the model shows the Excel file as uploaded.</li>'}</ul></div>
+ <div class="box"><h3 style="margin-top:0">Links</h3><ul>${LINKS.filter(L=>L.to===R.id||L.from===R.id).map(L=>`<li><span>${L.to===R.id?'From <b>'+esc(roleOf(L.from).t)+'</b>':'To <b>'+esc(roleOf(L.to)?.t||L.to)+'</b>'}: ${esc(L.l)}<span class="sub" style="display:block">${L.idle?'waiting: source still empty':'live'} · ${esc(cellsOf(L.to===R.id?L.dst:L.src).keys.length>1?(L.to===R.id?L.dst:L.src).split('|')[1]:(L.to===R.id?L.dst:L.src).split('|')[1])}</span></span></li>`).join('')||'<li class="sub">No links.</li>'}</ul></div>
  <p class="status" id="st">${st.final?'Locked: reopen to edit.':'Saved automatically after each edit.'}</p></aside></div>`}
 function render(){tabs();const c=cur(),v=document.getElementById('view');if(editing)return;
  v.innerHTML=c==='overview'?overview():roleView(roleOf(c))}
@@ -208,20 +266,21 @@ function edit(td){
  el.addEventListener('blur',()=>done(true));if(el.tagName==='SELECT')el.addEventListener('change',()=>done(true))}
 const A1err=(k,e)=>a1(k)+': '+e+'. Not saved.';
 function put(id,patch){const base=roleState(id);pend[id]={ov:base.ov,final:base.final,finalBy:base.finalBy,finalAt:base.finalAt,notes:base.notes,...patch};
- const R=roleOf(id);if(R)applyRole(R);clearTimeout(timer);timer=setTimeout(()=>save(id),500)}
+ recompute();impacts=null;clearTimeout(timer);timer=setTimeout(()=>save(id),500)}
 async function save(id){
  if(busy){clearTimeout(timer);timer=setTimeout(()=>save(id),400);return}const v=pend[id];if(!v)return;busy=true;setStatus('Saving…');
  try{const t=await rpc('save_role',{p_code:code,p_role:id,p_v:v,p_by:me});S.roles[id]={v,by:me,at:t};(S.log=S.log||[]).unshift({role:id,by:me,at:t});if(pend[id]===v)delete pend[id];setStatus('Saved '+new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})+'.');tabs()}
  catch(e){setStatus('Save failed: '+e.message+'. Your edit stays on screen; it will retry.',true);setTimeout(()=>save(id),5000)}busy=false}
 async function pull(){
  try{const j=await rpc('get_all',{p_code:code});const changed=JSON.stringify(j.roles)!==JSON.stringify(S.roles);S=j;
-  if(changed){ROLES.forEach(applyRole);if(!editing&&!document.activeElement?.matches('textarea'))render()}
+  if(changed){recompute();impacts=null;if(!editing&&!document.activeElement?.matches('textarea'))render()}
   document.getElementById('sync').textContent='Synced '+new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',second:'2-digit'})+'.'}
  catch(e){document.getElementById('sync').textContent='Offline ('+e.message+'). Retrying.'}}
 async function start(){
  const g=document.getElementById('gprog'),bar=g.firstElementChild,err=document.getElementById('gerr');g.hidden=false;err.textContent='';document.getElementById('gbtn').disabled=true;
  try{S=await rpc('get_all',{p_code:code});bar.style.width='10%';
-  let i=0;for(const R of ROLES){await loadModel(R.model);applyRole(R);bar.style.width=(10+90*++i/ROLES.length)+'%'}
+  let i=0;for(const R of ROLES){await loadModel(R.model);bar.style.width=(10+90*++i/ROLES.length)+'%';await new Promise(r=>setTimeout(r,0))}
+  recompute();
   try{localStorage.setItem('al_code',code);localStorage.setItem('al_me',me)}catch(e){}
   document.getElementById('gate').hidden=true;document.getElementById('app').hidden=false;document.getElementById('me').textContent='Signed in as '+me;
   render();setInterval(()=>{if(!Object.keys(pend).length&&!editing)pull()},10000)}
