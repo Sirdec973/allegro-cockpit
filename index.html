@@ -226,7 +226,8 @@ function applyLinks(){
   // write this link's targets now so that downstream links read fresh values
   const w=want[D.mid]||{},hf=dm.hf;hf.batch(()=>{for(const dk of D.keys){const x=w[dk];if(!x||x.L!==L)continue;if(dm.linked[dk]&&dm.linked[dk].v===x.v)continue;const p=split(dk);hf.setCellContents({sheet:hf.getSheetId(p.s),row:p.r,col:p.c},[[x.v]]);dm.linked[dk]={v:x.v,L}}})}
  for(const mid in M){const m=M[mid],w=want[mid]||{};const own=ROLES.find(R=>R.model===mid),ov=own?roleState(own.id).ov:{};for(const k in m.linked)if(!w[k]){const p=split(k),u=k in ov;m.hf.setCellContents({sheet:m.hf.getSheetId(p.s),row:p.r,col:p.c},[[u?ov[k]:orig(m,k)]]);delete m.linked[k];if(u)m.applied[k]=ov[k];else delete m.applied[k]}}}
-function recompute(){ROLES.forEach(applyRole);applyLinks()}
+// two passes: a link can unblock another (e.g. CPO productivity -> COO output -> CLO)
+function recompute(){ROLES.forEach(applyRole);applyLinks();applyLinks()}
 function kpiVal(K){const m=M[K.m];if(!m)return null;let f=K.f,sum=false;if(f.startsWith('sum:')){sum=true;f=f.slice(4)}
  const {keys}=cellsOf(K.m+'|'+f);let t=0;for(const k of keys){const v=val(m,k);if(typeof v==='number')t+=v;else if(!sum)return v}return t}
 function kpiBase(K){const m=M[K.m];if(!m)return null;let f=K.f,sum=false;if(f.startsWith('sum:')){sum=true;f=f.slice(4)}
