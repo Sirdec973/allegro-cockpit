@@ -259,8 +259,8 @@ function applyLinks(){
  for(const mid in M){const m=M[mid],w=want[mid]||{};const own=ROLES.find(R=>R.model===mid),ov=own?roleState(own.id).ov:{};for(const k in m.linked)if(!w[k]){const p=split(k),u=k in ov;m.hf.setCellContents({sheet:m.hf.getSheetId(p.s),row:p.r,col:p.c},[[u?ov[k]:orig(m,k)]]);delete m.linked[k];if(u)m.applied[k]=ov[k];else delete m.applied[k]}}}
 // two passes: a link can unblock another (e.g. CPO productivity -> COO output -> CLO)
 function recompute(){ROLES.forEach(applyRole);applyLinks();applyLinks();applyX();try{applyPlanLinks()}catch(e){console.warn('plan links',e)}syncBuf()}
-// one safety buffer for every period: the CEO's buffer also drives the CFO model's floor (Jugar!B18), used for P8-P12
-function syncBuf(){const m=M.finance;if(!m)return;const hf=m.hf,s=hf.getSheetId('Jugar');if(s===undefined)return;const b=cashBuf(),a={sheet:s,row:17,col:1};if(hf.getCellValue(a)!==b)hf.setCellContents(a,[[b]])}
+// one safety buffer for every period: the CEO's buffer also drives the CFO model's floor (Jugar!B18 = 1 + buffer since Finance v6), used for P7-P12
+function syncBuf(){const m=M.finance;if(!m)return;const hf=m.hf,s=hf.getSheetId('Jugar');if(s===undefined)return;const b=1+cashBuf(),a={sheet:s,row:17,col:1};if(hf.getCellValue(a)!==b)hf.setCellContents(a,[[b]])}
 function kpiVal(K){const m=M[K.m];if(!m)return null;let f=K.f,sum=false;if(f.startsWith('sum:')){sum=true;f=f.slice(4)}
  const {keys}=cellsOf(K.m+'|'+f);let t=0;for(const k of keys){const v=val(m,k);if(typeof v==='number')t+=v;else if(!sum)return v}return t}
 function kpiBase(K){const m=M[K.m];if(!m)return null;let f=K.f,sum=false;if(f.startsWith('sum:')){sum=true;f=f.slice(4)}
