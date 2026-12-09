@@ -566,7 +566,7 @@ function roleView(R){
  <div class="box"><h3 style="margin-top:0">Links</h3><ul>${LINKS.filter(L=>L.to===R.id||L.from===R.id).map(L=>`<li><span>${L.to===R.id?'From <b>'+esc(roleOf(L.from).t)+'</b>':'To <b>'+esc(roleOf(L.to)?.t||L.to)+'</b>'}: ${esc(L.l)}<span class="sub" style="display:block">${L.idle?'waiting: source still empty':'live'} · ${esc(cellsOf(L.to===R.id?L.dst:L.src).keys.length>1?(L.to===R.id?L.dst:L.src).split('|')[1]:(L.to===R.id?L.dst:L.src).split('|')[1])}</span></span></li>`).join('')||'<li class="sub">No links.</li>'}</ul></div>
  <p class="status" id="st">${st.final?'Locked: reopen to edit.':'Saved automatically after each edit.'}</p></aside></div>`}
 function render(){tabsV3();const c=cur(),v=document.getElementById('view');if(editing)return;
- v.innerHTML=c==='ceodash'?ceoDash():c==='dash'?dashboard():c==='exsim'?exsimView():c==='results'?DECSTYLE+resultsV3():c==='overview'?overview():roleShellV3(roleOf(c))}
+ v.innerHTML=c==='ceodash'?ceoView():c==='dash'?dashboard():c==='exsim'?exsimView():c==='results'?DECSTYLE+resultsV3():c==='overview'?overview():roleShellV3(roleOf(c))}
 function setStatus(t,bad){const s=document.getElementById('st');if(s){s.textContent=t;s.className='status'+(bad?' bad':'')}}
 function edit(td){
  const R=roleOf(cur()),m=M[R.model],k=td.dataset.k,st=roleState(R.id);const curV=k in st.ov?st.ov[k]:orig(m,k);
@@ -1318,11 +1318,163 @@ table.bn td.bnr{color:var(--bad)}table.bn td.bna{color:#d9a441}table.bn td b{fon
 .scn input,#cper,#cbuf{background:var(--inp)!important;color:var(--ink)!important;border-color:var(--line)!important}.scn td,.scn th{border-color:var(--line)!important}
 @media (max-width:900px){#app:not([hidden]){display:block}#app>nav{position:static;height:auto}}
 </style>`);
+// ======== CEO sub-tabs built on the CEO Playbook (Target vs actual, Run data, KPI tree, Capacity & bottleneck) ========
+// One colour rule everywhere: green = good / positive, amber = middle (within 10%), red = bad / negative; dashed white = target; grey = other run
+let ceoSub='ov',ceoRunSel='',tvaWho='ceo',capFn=0,capPer=0;
+const CEO_SUBS=[['ov','Overview'],['tva','Target vs actual'],['run','Run data'],['tree','KPI tree'],['cap','Capacity & bottleneck']];
+const QG='#81A865',QA='#d9a441',QR='#DF4204',QT='#efefef',QO='#6d6d6d',QL='#c9c9c9';
+const qc=s=>s==='ok'?QG:s==='wa'?QA:s==='bd'?QR:'#555';
+const ceoRuns=()=>(RES||[]).map(x=>({id:'P'+x.period+' · '+x.run,P:x.period,run:x.run,kp:(x.parsed&&(x.parsed.kpis||x.parsed))||{}})).sort((a,b)=>a.P-b.P);
+const ceoRun=()=>{const R=ceoRuns();return R.find(x=>x.id===ceoRunSel)||R[R.length-1]||null};
+const qnum=v=>typeof v==='number'&&isFinite(v);
+const qsum=(kp,p)=>{const v=ZN.map(z=>kp[p+z.toLowerCase()]).filter(qnum);return v.length?v.reduce((t,x)=>t+x,0):null};
+const qdiv=(a,b)=>qnum(a)&&qnum(b)&&b?a/b:null;
+// model value used as target: frozen snapshot of the period if any, else the live model (same rule as Results vs model)
+const qm=(k,m,f,P)=>{const sn=(roleState('ceo').snap||{})[P];if(sn&&k in sn)return sn[k];const v=cv(m,f);return qnum(v)?v:null};
+const qfmt=(v,u)=>!qnum(v)?'—':u==='$'?kf(v):u==='%'?(v*100).toFixed(1)+'%':u==='kg'?v.toFixed(1)+' kg':u==='t'?nf(v)+' t':u==='x'?v.toFixed(2):u==='pt'?(v>0?'+':'')+(v*100).toFixed(1)+'%':nf(v);
+// status: b=1 higher is better, -1 lower is better, 0 closer to zero is better (gap); no target: sign rule
+function qst(a,t,b){if(!qnum(a))return 'na';if(b===0){const g=Math.abs(a);return g<=.1?'ok':g<=.2?'wa':'bd'}
+ if(b>0&&a<0)return 'bd';if(!qnum(t))return 'na';
+ if(b>0)return a>=t?'ok':a>=t-Math.abs(t)*.1?'wa':'bd';return a<=t?'ok':t!==0&&a<=t+Math.abs(t)*.1?'wa':'bd'}
+const qzones=kp=>ZN.filter(z=>(kp['units_sold_'+z.toLowerCase()]||0)>0).length||1;
+// KPI catalogue (Playbook KPI_Tree, global first). w = owner, f = function column, bd = Board KPI, fd = Board KPI it moves
+const QK=[
+ {id:'np',l:'Net profit',w:'ceo',bd:1,u:'$',b:1,a:k=>k.net_profit,t:P=>qm('net_profit','finance','Panel!B24',P)},
+ {id:'rank',l:'Rank vs 5 rivals',w:'ceo',bd:1,u:'n',b:-1,a:k=>k.rank,t:()=>1},
+ {id:'ns',l:'Net sales',w:'cmo',bd:1,u:'$',b:1,a:k=>k.net_sales,t:P=>qm('net_sales','finance','Panel!B22',P)},
+ {id:'gm',l:'Gross margin',w:'coo',bd:1,u:'%',b:1,a:k=>qdiv(k.gross_income,k.net_sales),t:()=>null},
+ {id:'em',l:'EBITDA margin',w:'ceo',bd:1,u:'%',b:1,a:k=>qdiv(k.ebitda,k.net_sales),t:P=>qm('ebitda_margin','finance','Panel!B23',P)},
+ {id:'ms',l:'Market share',w:'cmo',bd:1,u:'%',b:1,a:k=>k.market_share,t:()=>1/6},
+ {id:'lc',l:'Lowest cash',w:'cfo',bd:1,u:'$',b:1,a:k=>k.lowest_cash,t:P=>qm('lowest_cash','finance','Panel!B8',P)},
+ {id:'el',l:'Emergency loan',w:'cfo',bd:1,u:'$',b:-1,a:k=>k.emergency_loan,t:()=>0},
+ {id:'nd',l:'Net debt',w:'cfo',bd:1,u:'$',b:-1,a:k=>[k.line_of_credit,k.mortgage,k.cash_end].every(qnum)?k.line_of_credit+k.mortgage+(k.emergency_loan||0)-(k.short_term_investment||0)-k.cash_end:null,t:()=>null},
+ {id:'co2',l:'CO2 per unit',w:'cso',bd:1,u:'kg',b:-1,a:k=>k.co2_intensity,t:P=>qm('co2_intensity','cpo_cso','Dashboard!E9',P)},
+ {id:'env',l:'ENV-KPI',w:'cso',bd:1,u:'n',b:1,a:k=>k.env_kpi,t:()=>50},
+ {id:'esg',l:'ESG-KPI',w:'cso',bd:1,u:'n',b:1,a:k=>k.esg_kpi,t:()=>50},
+ {id:'sold',l:'Units sold',w:'cmo',fd:'Net sales',u:'u',b:1,a:k=>qsum(k,'units_sold_'),t:P=>{const v=[42,56,70,84,98].map(h=>qm('units_sold_'+h,'finance','Calc_Ventas!L'+(h+6),P)).filter(qnum);return v.length?v.reduce((t,x)=>t+x,0):null}},
+ {id:'lost',l:'Lost sales',w:'cmo',fd:'Market share',u:'u',b:-1,a:k=>k.lost_sales,t:()=>0},
+ {id:'aw',l:'Awareness',w:'cmo',fd:'Market share',u:'n',b:1,a:k=>k.awareness,t:()=>null},
+ {id:'att',l:'Attractiveness',w:'cmo',fd:'Market share',u:'n',b:1,a:k=>k.attractiveness,t:()=>null},
+ {id:'sf',l:'Sales-force impact',w:'cmo',fd:'Market share',u:'n',b:1,a:k=>k.salesforce_impact,t:()=>null},
+ {id:'sa',l:'S&A % of sales',w:'cmo',fd:'EBITDA margin',u:'%',b:-1,a:k=>qdiv(k.sa_cost,k.net_sales),t:()=>null},
+ {id:'prod',l:'Production vs plan',w:'coo',fd:'Net sales',u:'%',b:1,a:(k,P)=>qdiv(k.units_produced_total,qm('units_produced_total','coo','Dashboard!D5',P)),t:()=>1},
+ {id:'uc',l:'Unit cost',w:'coo',fd:'Gross margin',u:'$u',b:-1,a:k=>k.unit_cogs,t:()=>null},
+ {id:'cu',l:'Capacity used',w:'coo',fd:'Net profit',u:'%',b:1,a:(k,P)=>{const c=capPlants(P).reduce((t,p)=>t+FN.reduce((s,f,i)=>s+capMax(P,p,i).max,0),0);return qdiv(k.units_produced_total,c)},t:()=>.9},
+ {id:'wip',l:'WIP stock',w:'coo',fd:'Lowest cash',u:'$',b:-1,a:k=>k.wip_value,t:()=>null},
+ {id:'ot',l:'Overtime',w:'coo',fd:'Net sales',u:'%',b:1,a:k=>qnum(k.overtime_pct)?k.overtime_pct/(k.overtime_pct>1?100:1):null,t:()=>null},
+ {id:'svc',l:'Service level',w:'clo',fd:'Market share',u:'%',b:1,a:k=>{const s=qsum(k,'stockout_fortnights_');return qnum(s)?1-s/(4*qzones(k)):null},t:()=>1},
+ {id:'so',l:'Stock-out fortnights',w:'clo',fd:'Net sales',u:'n',b:-1,a:k=>qsum(k,'stockout_fortnights_'),t:()=>0},
+ {id:'thr',l:'Units thrown away',w:'clo',fd:'Gross margin',u:'u',b:-1,a:k=>k.thrown_units,t:()=>0},
+ {id:'log',l:'Logistics % of sales',w:'clo',fd:'EBITDA margin',u:'%',b:-1,a:k=>qnum(k.warehouse_cost)&&qnum(k.freight_cost)?qdiv(k.warehouse_cost+k.freight_cost,k.net_sales):null,t:()=>null},
+ {id:'pso',l:'Parts stock-outs',w:'proc',fd:'Net sales',u:'n',b:-1,a:k=>k.parts_stockouts,t:()=>0},
+ {id:'rm',l:'Raw-material stock',w:'proc',fd:'Lowest cash',u:'$',b:-1,a:k=>k.raw_materials_value,t:()=>null},
+ {id:'liq',l:'Liquidity at close',w:'cfo',fd:'Lowest cash',u:'$',b:1,a:k=>qnum(k.cash_end)?k.cash_end+(k.short_term_investment||0):null,t:P=>qm('liquidity','finance','Panel!B13',P)},
+ {id:'rec',l:'Receivables % of sales',w:'cfo',fd:'Lowest cash',u:'%',b:-1,a:k=>qdiv(k.receivables,k.net_sales),t:()=>null},
+ {id:'fe',l:'Financial exp. % of sales',w:'cfo',fd:'Net profit',u:'%',b:-1,a:k=>qdiv(k.financial_expenses,k.net_sales),t:P=>qm('fin_exp_pct','finance','Panel!B25',P)},
+ {id:'cl',l:'Credit line used',w:'cfo',fd:'Net debt',u:'$',b:-1,a:k=>k.line_of_credit,t:P=>qm('line_of_credit','finance','Panel!B12',P)},
+ {id:'pf',l:'Productivity',w:'cpo',fd:'Net sales',u:'x',b:1,a:k=>k.productivity,t:()=>1},
+ {id:'abs',l:'Absenteeism (FTE)',w:'cpo',fd:'EBITDA margin',u:'x',b:-1,a:k=>k.absenteeism_fte,t:()=>null},
+ {id:'st',l:'Strike',w:'cpo',fd:'Net profit',u:'n',b:-1,a:k=>k.strike,t:()=>0},
+ {id:'nco2',l:'Net CO2',w:'cso',fd:'CO2 per unit',u:'t',b:-1,a:k=>qnum(k.co2_net_kg)?k.co2_net_kg/1000:null,t:P=>{const v=qm('co2_net_kg','cpo_cso','Dashboard!E8',P);return qnum(v)?v/1000:null}},
+ {id:'gE',l:'EBITDA: actual vs model',w:'ctrl',fd:'EBITDA margin',u:'pt',b:0,a:(k,P)=>{const m=qm('net_sales','finance','Panel!B22',P),e=qm('ebitda_margin','finance','Panel!B23',P);return qnum(m)&&qnum(e)&&m*e?qdiv(k.ebitda-m*e,Math.abs(m*e)):null},t:()=>0},
+ {id:'gS',l:'Sales: actual vs model',w:'ctrl',fd:'Net sales',u:'pt',b:0,a:(k,P)=>{const m=qm('net_sales','finance','Panel!B22',P);return qnum(k.net_sales)&&m?k.net_sales/m-1:null},t:()=>0},
+ {id:'gC',l:'Lowest cash: actual vs model',w:'ctrl',fd:'Lowest cash',u:'pt',b:0,a:(k,P)=>{const m=qm('lowest_cash','finance','Panel!B8',P);return qnum(k.lowest_cash)&&m?k.lowest_cash/m-1:null},t:()=>0}];
+const QW=[['ceo','CEO · Cédric'],['cfo','CFO · Alejandro'],['cmo','CMO · Katie'],['coo','COO · Guilherme'],['clo','CLO · Vanessa'],['proc','Procurement · Giwon'],['cpo','CPO · Pushpit'],['cso','CSO · Pushpit'],['ctrl','Controller · Giwon']];
+const QF=[['cmo','CMO'],['coo','COO'],['clo','CLO'],['proc','Procurement'],['cfo','CFO'],['cpo','CPO'],['cso','CSO'],['ctrl','Controller']];
+const qfmtK=(K,v)=>K.u==='$u'?(qnum(v)?'$'+v.toFixed(1):'—'):qfmt(v,K.u);
+function qeval(K,run){if(!run)return {a:null,t:null,s:'na'};let a=null,t=null;try{a=K.a(run.kp,run.P)}catch(e){}try{t=K.t(run.P)}catch(e){}a=qnum(a)?a:null;t=qnum(t)?t:null;return {a,t,s:qst(a,t,K.b)}}
+const QKEY=`<div class="qkey"><b>Colours</b><span><i style="background:${QG}"></i>good / positive</span><span><i style="background:${QA}"></i>middle (within 10%)</span><span><i style="background:${QR}"></i>bad / negative</span><span><svg width="16" height="10"><rect x=".5" y=".5" width="15" height="9" rx="2" fill="none" stroke="${QT}" stroke-dasharray="3 2"/></svg>target</span><span><i style="background:${QO}"></i>other run</span></div>`;
+function qRunSel(){const R=ceoRuns();if(!R.length)return '<span class="sub">No ExSim result yet: they load after each run (Controller).</span>';const r=ceoRun();return `<label class="sub" for="qrun">Run</label><select id="qrun">${R.map(x=>`<option${x.id===r.id?' selected':''}>${esc(x.id)}</option>`).join('')}</select><span class="sub">target = cockpit model for the period (frozen if saved)</span>`}
+// ---- Target vs actual ----
+function qpair(K,e){const mx=Math.max(Math.abs(e.a||0),Math.abs(e.t||0))*1.15||1,W=220,X=v=>Math.max(2,Math.abs(v)/mx*W);
+ return `<svg width="${W+6}" height="24" aria-hidden="true">${qnum(e.t)?`<rect x=".5" y="1.5" width="${X(e.t)}" height="9" rx="2" fill="none" stroke="${QT}" stroke-dasharray="3 2"/>`:''}${qnum(e.a)?`<rect x="0" y="13" width="${X(e.a)}" height="9" rx="2" fill="${e.s==='na'?QL:qc(e.s)}"/>`:''}</svg>`}
+function qmult(K){const R=ceoRuns(),last={};R.forEach(r=>last[r.P]=r);const P6=PERS,ev=P6.map(p=>last[p]?qeval(K,last[p]):{a:null,t:p===curP()?(()=>{try{return K.t(p)}catch(e){return null}})():null,s:'na'});
+ const all=ev.flatMap(e=>[e.a,e.t]).filter(qnum);const W=250,H=118,b=18,mn=Math.min(0,...all,0),mx=Math.max(0,...all,1e-9)*1.12,Y=v=>6+(mx-v)*(H-6-b)/((mx-mn)||1),X=i=>18+i*(W-30)/5;
+ let g=`<line x1="0" x2="${W}" y1="${Y(0)}" y2="${Y(0)}" stroke="#444"/>`;ev.forEach((e,i)=>{if(qnum(e.a))g+=`<rect x="${X(i)-10}" y="${Y(Math.max(0,e.a))}" width="20" height="${Math.max(1,Math.abs(Y(e.a)-Y(0)))}" rx="2" fill="${e.s==='na'?QL:qc(e.s)}"><title>P${P6[i]}: ${esc(qfmtK(K,e.a))}${qnum(e.t)?' · target '+esc(qfmtK(K,e.t)):''}</title></rect>`;g+=`<text x="${X(i)}" y="${H-4}" text-anchor="middle">P${P6[i]}</text>`});
+ const tp=ev.map((e,i)=>qnum(e.t)?X(i)+','+Y(e.t):'').filter(Boolean);if(tp.length>1)g+=`<polyline points="${tp.join(' ')}" fill="none" stroke="${QT}" stroke-width="1.4" stroke-dasharray="4 3"/>`;ev.forEach((e,i)=>{if(qnum(e.t))g+=`<circle cx="${X(i)}" cy="${Y(e.t)}" r="3.5" fill="${QT}"/>`});
+ return `<div class="qc"><h4>${esc(K.l)}</h4><svg class="qs" viewBox="0 0 ${W} ${H}" width="100%">${g}</svg></div>`}
+function ceoTVA(){const run=ceoRun();const blk=([w,t])=>{const L=QK.filter(K=>K.w===w);return `<div class="qc"><h4>${esc(t)}</h4><table class="qt"><tr><th>KPI</th><th>Target</th><th>Actual</th><th class="l">target (dashed) vs actual</th><th></th></tr>${L.map(K=>{const e=qeval(K,run);return `<tr><td>${esc(K.l)}</td><td class="m">${esc(qfmtK(K,e.t))}</td><td><b>${esc(qfmtK(K,e.a))}</b></td><td class="l">${qpair(K,e)}</td><td><i class="qd" style="background:${qc(e.s)}"></i></td></tr>`}).join('')}</table></div>`};
+ return `<h2>Target vs actual <span class="sub">· one block per person</span></h2>${QKEY}<div class="bar">${qRunSel()}</div><div class="qg2">${QW.map(blk).join('')}</div>
+ <h3 class="qh">All periods <span class="sub">· person</span> ${QW.map(([w,t])=>`<button class="small ${w===tvaWho?'on':'ghost'}" data-tvaw="${w}">${esc(t.split(' · ')[0])}</button>`).join('')}</h3><div class="qg4">${QK.filter(K=>K.w===tvaWho).map(qmult).join('')}</div>`}
+// ---- Run data, by function ----
+function qcash(R){const sel=ceoRun();const L=R.filter(r=>Array.isArray(r.kp.cash_fortnight)&&r.kp.cash_fortnight.length);if(!L.length)return '<p class="sub">No cash by fortnight in the results yet.</p>';
+ const all=L.flatMap(r=>r.kp.cash_fortnight).filter(qnum),W=620,H=200,l=46,b=20,mx=Math.max(...all,0)*1.1||1,mn=Math.min(0,...all)*1.1,Y=v=>8+(mx-v)*(H-8-b)/((mx-mn)||1),X=i=>l+16+i*(W-l-30)/7;let g='';
+ for(let j=0;j<=3;j++){const v=mn+(mx-mn)*j/3;g+=`<line x1="${l}" x2="${W}" y1="${Y(v)}" y2="${Y(v)}" stroke="#fff" stroke-opacity=".07"/><text x="${l-6}" y="${Y(v)+4}" text-anchor="end">${kf(v)}</text>`}
+ g+=`<line x1="${l}" x2="${W}" y1="${Y(0)}" y2="${Y(0)}" stroke="${QR}" stroke-opacity=".8"/>`;
+ L.forEach(r=>{const on=sel&&r.id===sel.id,s=r.kp.cash_fortnight,c=on?QL:QO;g+=`<polyline points="${s.map((v,i)=>X(i)+','+Y(v)).join(' ')}" fill="none" stroke="${c}" stroke-width="${on?2.5:1.5}"/>`;if(on)s.forEach((v,i)=>g+=`<circle cx="${X(i)}" cy="${Y(v)}" r="5.5" fill="${v<0?QR:QG}" stroke="#191919" stroke-width="1.5"><title>${esc(r.id)} F${i+1}: ${kf(v)}</title></circle>`)});
+ for(let i=0;i<8;i++)g+=`<text x="${X(i)}" y="${H-4}" text-anchor="middle">F${i+1}</text>`;
+ return `<svg class="qs" viewBox="0 0 ${W} ${H}" width="100%">${g}</svg><div class="qlg">light line + dots = selected run · grey = other runs · dots <i style="background:${QG}"></i>cash ≥ 0 <i style="background:${QR}"></i>below 0</div>`}
+function qtab(R,rows){return `<div class="scroll"><table class="qt"><tr><th></th>${R.map(r=>`<th>${esc(r.id)}</th>`).join('')}</tr>${rows.map(([l,f,u])=>`<tr><td>${esc(l)}</td>${R.map(r=>{let v=null;try{v=f(r.kp)}catch(e){}return `<td>${esc(qfmt(qnum(v)?v:null,u))}</td>`}).join('')}</tr>`).join('')}</table></div>`}
+function qdemand(run){const P=run.P,R=ZN.map(z=>({z,d:s8(zf(P,z,'dem')),s:run.kp['units_sold_'+z.toLowerCase()]})),mx=Math.max(1,...R.flatMap(r=>[r.d,r.s||0]))*1.1,W=620,H=196,l=56,X=v=>l+v/mx*(W-l-90);let g='';
+ R.forEach((r,i)=>{const y=6+i*38,c=!qnum(r.s)?QL:r.s>=r.d?QG:r.s>=.9*r.d?QA:QR;g+=`<text x="${l-8}" y="${y+16}" text-anchor="end" class="vl">${r.z}</text><rect x="${l}" y="${y+1.5}" width="${Math.max(1,X(r.d)-l)}" height="10" rx="2" fill="none" stroke="${QT}" stroke-dasharray="3 2"/><rect x="${l}" y="${y+14}" width="${Math.max(1,X(r.s||0)-l)}" height="10" rx="2" fill="${c}"/>${r.d-(r.s||0)>.5?`<text x="${X(r.d)+6}" y="${y+22}" style="fill:${QR}!important">−${nf(r.d-(r.s||0))}</text>`:''}`});
+ return `<svg class="qs" viewBox="0 0 ${W} ${H}" width="100%">${g}</svg><div class="qlg">dashed = demand in the model · bar = sold in ExSim, coloured by share of demand served</div>`}
+function qstock(run){const R=ZN.map(z=>[z,run.kp['inventory_even_fn_'+z.toLowerCase()]]).filter(x=>Array.isArray(x[1])&&(x[1].some(v=>v>0)||(run.kp['units_sold_'+x[0].toLowerCase()]||0)>0));if(!R.length)return '';
+ return `<table class="qt"><tr><th>Stock at end of</th><th>F2</th><th>F4</th><th>F6</th><th>F8</th></tr>${R.map(([z,a])=>`<tr><td>${z}</td>${a.map(v=>`<td style="background:${v<=0?'rgba(223,66,4,.5)':v>1000?'rgba(217,164,65,.4)':'rgba(129,168,101,.3)'}">${nf(v)}</td>`).join('')}</tr>`).join('')}</table><div class="qlg"><i style="background:${QG}"></i>stock OK <i style="background:${QA}"></i>over 1,000 u (holding cost) <i style="background:${QR}"></i>0: sales lost</div>`}
+function ceoRunData(){if(!RES){loadResults();return '<p class="status">Loading results…</p>'}const R=ceoRuns(),run=ceoRun();if(!run)return `<h2>Run data</h2><p class="sub">No ExSim result yet.</p>`;
+ const sec=(t,s,a,b)=>`<h3 class="qh">${t} <span class="sub">${s}</span></h3><div class="qg2"><div class="qc">${a}</div><div class="qc">${b}</div></div>`;
+ return `<h2>Run data <span class="sub">· ExSim results by function, one column per run</span></h2>${QKEY}<div class="bar">${qRunSel()}</div>`
+ +sec('CEO','profit and loss',qtab(R,[['Net sales',k=>k.net_sales,'$'],['Gross margin',k=>qdiv(k.gross_income,k.net_sales),'%'],['EBITDA',k=>k.ebitda,'$'],['Net profit',k=>k.net_profit,'$']]),'<h4>Cash by fortnight</h4>'+qcash(R))
+ +sec('CFO','cash, balance sheet, financing',qtab(R,[['Cash at close',k=>k.cash_end,'$'],['Deposits',k=>k.short_term_investment,'$'],['Receivables',k=>k.receivables,'$'],['Inventory, all stages',k=>k.inventory_value,'$'],['Credit line used',k=>k.line_of_credit,'$'],['Mortgage',k=>k.mortgage,'$'],['Emergency loan',k=>k.emergency_loan,'$'],['Financial expenses',k=>k.financial_expenses,'$'],['Equity',k=>k.equity,'$']]),'<h4>Cash by fortnight</h4>'+qcash(R))
+ +sec('Market','demand and sales · '+esc(run.id),`<div class="scroll"><table class="qt"><tr><th></th><th>Demand (model)</th><th>Sold</th><th>Gap</th><th>Price</th><th>Net sales</th><th>Stock-out fn</th></tr>${ZN.map(z=>{const d=s8(zf(run.P,z,'dem')),s=run.kp['units_sold_'+z.toLowerCase()],zz=z.toLowerCase();return `<tr><td>${z}</td><td>${nf(d)}</td><td><b>${qnum(s)?nf(s):'—'}</b></td><td style="color:${qnum(s)&&d-s>.5?QR:'inherit'}">${qnum(s)?nf(s-d):'—'}</td><td>${qnum(run.kp['price_'+zz])?'$'+run.kp['price_'+zz]:'—'}</td><td>${qfmt(run.kp['net_sales_'+zz],'$')}</td><td>${qfmt(run.kp['stockout_fortnights_'+zz],'n')}</td></tr>`}).join('')}</table></div>`,'<h4>Demand vs sales</h4>'+qdemand(run))
+ +sec('COO and logistics','production, stock, service',qtab(R,[['Units produced',k=>k.units_produced_total,'u'],['… Center',k=>k.units_produced_center,'u'],['… West',k=>k.units_produced_west,'u'],['Unit cost (COGS / u)',k=>k.unit_cogs,'x'],['WIP value',k=>k.wip_value,'$'],['Stock-out fortnights',k=>qsum(k,'stockout_fortnights_'),'n'],['Units thrown away',k=>k.thrown_units,'u'],['Freight + warehouse',k=>qnum(k.freight_cost)?k.freight_cost+(k.warehouse_cost||0):null,'$']]),'<h4>Stock by region · '+esc(run.id)+'</h4>'+qstock(run))
+ +sec('People and ESG','',qtab(R,[['Workers, Center',k=>k.workers_center,'n'],['Workers, West',k=>k.workers_west,'n'],['Absenteeism (FTE)',k=>k.absenteeism_fte,'x'],['Overtime',k=>qnum(k.overtime_pct)?k.overtime_pct/(k.overtime_pct>1?100:1):null,'%']]),qtab(R,[['CO2 per unit',k=>k.co2_intensity,'kg'],['Net CO2',k=>qnum(k.co2_net_kg)?k.co2_net_kg/1000:null,'t'],['ENV-KPI',k=>k.env_kpi,'n']]))}
+// ---- KPI tree ----
+function qtile(K,run,big){const e=qeval(K,run);return `<div class="qtl" style="border-left-color:${qc(e.s)}"><div class="k">${esc(K.l)}</div><div class="v ${big?'b':''}" style="color:${e.s==='na'?'var(--ink)':qc(e.s)}">${esc(qfmtK(K,e.a))}</div><div class="t">${qnum(e.t)?'target '+esc(qfmtK(K,e.t)):'no target yet'}</div>${K.fd?`<div class="f">→ ${esc(K.fd)}</div>`:`<div class="o">${esc((roleOf(K.w)||{t:'CEO'}).t)}</div>`}</div>`}
+function ceoTree(){if(!RES){loadResults();return '<p class="status">Loading results…</p>'}const run=ceoRun();
+ return `<h2>KPI tree <span class="sub">· what the Board sees on top, each function below; the arrow names the Board KPI it moves</span></h2>${QKEY}<div class="bar">${qRunSel()}</div>
+ <h3 class="qh">Company</h3><div class="qg6">${QK.filter(K=>K.bd).map(K=>qtile(K,run,1)).join('')}</div>
+ <div class="qfn">${QF.map(([w,t])=>`<div><h3 class="qh">${esc(t)}</h3>${QK.filter(K=>!K.bd&&K.w===w).map(K=>qtile(K,run)).join('')}</div>`).join('')}</div><p class="sub">— = not in the ExSim results read so far (market report for share, awareness, attractiveness; worker report for productivity and strikes).</p>`}
+// ---- Capacity & bottleneck: per plant and fortnight, machines vs workers in each section ----
+const OPS={M1:1,M2:1,'M3-alpha':30,'M3-beta':6,M4:1};
+function capRes(P,z,s){const sec={};for(let r=3;r<=42;r++){if(dv_(dk('Production',r,'AD'))!==z)continue;const S=dv_(dk('Production',r,'AE')),t=dv_(dk('Production',r,'AF')),m=+pget('coo',P,dk('Production',r,'AG'))||0,w=+pget('coo',P,dk('Production',r,'AH'))||0;
+  const o=sec[S]=sec[S]||{m3:0,m4:0,w3:0,w4:0,c:0,cw:0,crew:0,cn:0};if(t==='Crew'){o.crew+=w*50/3;o.cn+=w;continue}
+  const cu=t==='M4'?CAP4[S]:CAPF[t];if(!cu)continue;const mc=m*cu,wc=w>0?Math.min(m,w/(OPS[t]||1))*cu:mc;
+  if(S==='Section 3'){if(t==='M4'){o.m4+=mc;o.w4+=wc}else{o.m3+=mc;o.w3+=wc}}else{o.c+=mc;o.cw+=wc}}
+ const rows=prodRows(z),u=otUp();
+ return ['Section 1','Section 2','Section 3','Section 4','Section 5'].map((S,i)=>{const o=sec[S]||{m3:0,m4:0,w3:0,w4:0,c:0,cw:0,crew:0,cn:0},k=rows[i]&&s!=null&&pget('coo',P,dk('Production',rows[i],OTCOLS[s]))==='Y'?u:1;
+  const m=S==='Section 3'?Math.min(o.m3,o.m4):o.c,w=S==='Section 3'?Math.min(o.w3,o.w4):S==='Section 5'?o.crew:o.cw;return {s:'S'+(i+1),m:m*k,w:w*k,ot:k>1,crews:o.cn/3}})}
+function capMax(P,z,s){const R=capRes(P,z,s);let bi=-1,bw='m',mx=Infinity;R.forEach((r,i)=>{[['m',r.m],['w',r.w]].forEach(([q,v])=>{if(v<mx){mx=v;bi=i;bw=q}})});return {R,max:isFinite(mx)?mx:0,bi,bw}}
+const capPlants=P=>ZN.filter(z=>capRes(P,z,null).some(r=>r.m>0));
+function capPlantSvg(c,plan){const W=560,H=250,l=34,mx=Math.max(1,...c.R.flatMap(r=>[r.m,r.w]),plan||0)*1.12,X=v=>l+v/mx*(W-l-70);let g='';
+ c.R.forEach((r,i)=>{const y=6+i*48;g+=`<text x="${l-8}" y="${y+22}" text-anchor="end" class="vl">${r.s}${r.ot?' ⏱':''}</text>`;[[r.m,'machines','m'],[r.w,'workers','w']].forEach(([v,lab,q],j)=>{const yy=y+j*19,bn=i===c.bi&&q===c.bw,col=bn?QR:v<=c.max*1.1?QA:QG;
+  g+=`<rect x="${l}" y="${yy}" width="${Math.max(1,X(v)-l)}" height="16" rx="3" fill="${col}"><title>${r.s} ${lab}: ${nf(v)} u per fortnight</title></rect><text x="${l+6}" y="${yy+12}" style="fill:#111!important;font-weight:600">${lab}</text><text x="${X(v)+6}" y="${yy+12.5}" style="fill:${col}!important;font-weight:700">${nf(v)}</text>`})});
+ if(plan>0)g+=`<line x1="${X(plan)}" x2="${X(plan)}" y1="0" y2="${H-14}" stroke="${QT}" stroke-dasharray="4 4" stroke-opacity=".7"/><text x="${X(plan)}" y="${H-2}" text-anchor="middle">COO plan ${nf(plan)}</text>`;
+ return `<svg class="qs" viewBox="0 0 ${W} ${H}" width="100%">${g}</svg>`}
+const capDem=P=>{const d=zt(P,'dem');return d.map((x,i)=>{const j=i-i%2;return ((d[j]||0)+(d[j+1]||0))/2})};// ExSim sells in even fortnights: demand per fortnight = average over the sales window
+function ceoCap(){const P=capPer||curP(),s=capFn,pl=capPlants(P),now=capPlants(curP()),C=Object.fromEntries(pl.map(z=>[z,capMax(P,z,s)])),dem=capDem(P)[s],tot=pl.reduce((t,z)=>t+C[z].max,0);
+ const nm=(c)=>c.bi<0?'–':c.R[c.bi].s+' · '+(c.bw==='w'?(c.bi===4?'workers (crews)':'workers'):(c.bi===2?'machines (M3 + M4)':'machines'));
+ const W=1180,H=70,mx=Math.max(tot,dem,1)*1.15,X=v=>10+v/mx*(W-30);let x0=10,g='';pl.forEach((z,i)=>{const w=X(C[z].max)-10,nw=!now.includes(z);g+=nw?`<rect x="${x0}" y="10" width="${w}" height="30" fill="none" stroke="${QG}" stroke-dasharray="5 4"/><text x="${x0+8}" y="30" style="fill:${QG}!important">${z} (new) ${nf(C[z].max)}</text>`:`<rect x="${x0}" y="10" width="${w}" height="30" fill="${QG}" fill-opacity="${i?.7:1}"/><text x="${x0+8}" y="30" style="fill:#111!important;font-weight:700">${z} ${nf(C[z].max)}</text>`;x0+=w+2});
+ g+=`<line x1="${X(dem)}" x2="${X(dem)}" y1="2" y2="50" stroke="${QT}" stroke-width="2" stroke-dasharray="4 3"/><text x="${X(dem)}" y="64" text-anchor="middle" class="vl">demand ${nf(dem)}</text><text x="${Math.min(X(tot),W-150)}" y="64" text-anchor="middle" style="fill:${tot>=dem?QG:QR}!important;font-weight:700">max ${nf(tot)}${tot<dem?' · short '+nf(dem-tot):' · spare '+nf(tot-dem)}</text>`;
+ const marg=(()=>{const r=ceoRun();if(!r)return null;const k=r.kp,u=qsum(k,'units_sold_');return qnum(k.net_sales)&&u&&qnum(k.unit_cogs)?k.net_sales/u-k.unit_cogs:null})();
+ const wk=pl.reduce((t,z)=>{let n=0;for(let r=3;r<=42;r++)if(dv_(dk('Production',r,'AD'))===z)n+=+pget('coo',P,dk('Production',r,'AH'))||0;return t+n},0),lost=ztot(P,'lost');
+ const act=[];pl.forEach(z=>{const c=C[z];if(c.bi===4&&c.bw==='w')act.push(['+1 crew in S5, '+z+' (3 workers)',983,400])});act.push(['+20% overtime, all sections',12*wk*8,Math.round(tot*.2*8)]);
+ const plan=z=>{const t=targetOf(P,z);return t.length?Math.max(...t):0};
+ return `<h2>Capacity &amp; bottleneck <span class="sub">· max production per plant and what limits it (units per fortnight, nominal)</span></h2>${QKEY.replace('</div>',`<span>here: red = bottleneck · amber = within 10% of it · green = spare</span></div>`)}
+ <div class="bar"><label class="sub" for="qcp">Period</label><select id="qcp">${PERS.filter(p=>p>=curP()).map(p=>`<option value="${p}"${p===P?' selected':''}>P${p}</option>`).join('')}</select><span class="sub">Fortnight</span>${FH.map((f,i)=>`<button class="small ${i===s?'on':'ghost'}" data-qfn="${i}">${f}</button>`).join('')}</div>
+ <div class="qc"><h4>Company · P${P} ${FH[s]} <span class="sub">max production by plant vs demand</span></h4><svg class="qs" viewBox="0 0 ${W} ${H}" width="100%">${g}</svg></div>
+ <div class="qg2">${pl.map(z=>{const c=C[z],nx=(()=>{let b=null;c.R.forEach((r,i)=>[['m',r.m],['w',r.w]].forEach(([q,v])=>{if(!(i===c.bi&&q===c.bw)&&(!b||v<b.v))b={i,q,v}}));return b})();return `<div class="qc"><h4>${z} · max <span style="color:${QR}">${nf(c.max)}</span> u / fortnight</h4><p style="margin:-2px 0 6px">Bottleneck: <b style="color:${QR}">${esc(nm(c))}</b>${nx?` · next: ${c.R[nx.i].s} ${nx.q==='w'?'workers':'machines'} at ${nf(nx.v)}`:''}</p>${capPlantSvg(c,plan(z))}</div>`}).join('')}</div>
+ <div class="qg2"><div class="qc"><h4>Bottleneck by fortnight · P${P}</h4><div class="scroll"><table class="qt"><tr><th></th>${FH.map(f=>`<th>${f}</th>`).join('')}</tr>${pl.map(z=>`<tr><td>${z}</td>${FN.map((f,i)=>{const c=capMax(P,z,i);return `<td style="color:${QR}">${c.bi<0?'–':c.R[c.bi].s+' '+c.bw.toUpperCase()}</td>`}).join('')}</tr>`).join('')}<tr><td>Max company</td>${FN.map((f,i)=>{const t=pl.reduce((a,z)=>a+capMax(P,z,i).max,0),d=capDem(P)[i];return `<td style="color:${t>=d?QG:QR};font-weight:700">${nf(t)}</td>`}).join('')}</tr><tr><td>Demand per fortnight</td>${capDem(P).map(d=>`<td>${nf(d)}</td>`).join('')}</tr></table></div><div class="qlg">M = machines · W = workers · demand = sales of the window (F1+F2, F3+F4…) ÷ 2</div></div>
+ <div class="qc"><h4>What fixing it is worth <span class="sub">per period${qnum(marg)?', margin $'+marg.toFixed(1)+' per unit (last run)':''}</span></h4><table class="qt"><tr><th>Action</th><th>Cost</th><th>Units</th><th>Margin</th></tr>${act.map(([l,c,u])=>`<tr><td>${esc(l)}</td><td>${kf(c)}</td><td>+${nf(u)}</td><td style="color:${QG};font-weight:700">${qnum(marg)?'+'+kf(u*marg):'—'}</td></tr>`).join('')}<tr><td>Do nothing: lost sales P${P} (model)</td><td>—</td><td>−${nf(lost)}</td><td style="color:${QR};font-weight:700">${qnum(marg)?'−'+kf(lost*marg).replace('−',''):'—'}</td></tr></table><div class="qlg">Crew cost: 3 workers × $27.3 × 8 fortnights × 1.5 (Playbook). Overtime: $12 per worker per fortnight.</div></div></div>`}
+function ceoView(){const V={tva:ceoTVA,run:ceoRunData,tree:ceoTree,cap:ceoCap}[ceoSub];if(V&&!RES&&ceoSub!=='cap'){loadResults();return '<p class="status">Loading results…</p>'}return V?`<div class="qv">${V()}</div>`:ceoDash()}
+document.head.insertAdjacentHTML('beforeend',`<style>
+.qv h2 .sub{font-weight:400;font-size:15px}.qh{font:700 18px Inter,sans-serif;margin:18px 0 8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}.qh .sub{font:400 13px Inter,sans-serif}
+.qkey{display:flex;gap:16px;align-items:center;flex-wrap:wrap;font-size:12.5px;color:var(--mute);background:var(--surf2);border:1px solid var(--line);border-radius:8px;padding:7px 12px;margin:4px 0 12px}.qkey b{color:var(--ink)}.qkey i,.qlg i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}.qkey svg{vertical-align:-1px;margin-right:5px}
+.qg2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,560px),1fr));gap:12px;margin-top:12px}.qg4{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}.qg6{display:grid;grid-template-columns:repeat(6,1fr);gap:10px}
+.qc{background:var(--surf);border:1px solid var(--line);border-radius:12px;padding:14px 16px;min-width:0}.qc h4{margin:0 0 8px;font:700 16px Inter,sans-serif}.qc h4 .sub{font:400 12.5px Inter,sans-serif}
+table.qt{width:100%;border-collapse:collapse;font-size:13.5px}table.qt td,table.qt th{padding:5px 8px;border-bottom:1px solid var(--line);text-align:right;color:var(--ink)}table.qt th{color:var(--mute);font-weight:600}table.qt td:first-child,table.qt th:first-child,table.qt .l{text-align:left}table.qt td.m{color:var(--mute)}
+.qd{display:inline-block;width:10px;height:10px;border-radius:50%}.qlg{font-size:12px;color:var(--mute);margin-top:4px}
+svg.qs text{font:11px Inter,sans-serif;fill:var(--mute)}svg.qs text.vl{fill:var(--ink);font-size:12.5px;font-weight:600}
+.qtl{background:var(--surf);border-radius:10px;padding:8px 10px 8px 12px;border-left:5px solid #555;margin-bottom:8px}.qtl .k{font-size:12.5px;color:var(--ink)}.qtl .v{font:700 19px Inter,sans-serif;margin:2px 0}.qtl .v.b{font-size:24px}.qtl .t{font-size:12px;color:var(--mute)}.qtl .f{font-size:11px;color:var(--blue);margin-top:3px}.qtl .o{font-size:11px;color:var(--mute);margin-top:3px}
+.qfn{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));margin-top:14px;border-top:1px solid var(--line)}.qfn>div{padding:0 8px}.qfn>div+div{border-left:1px solid var(--line)}
+@media (max-width:1100px){.qg6{grid-template-columns:repeat(3,1fr)}.qfn{grid-template-columns:repeat(4,minmax(0,1fr))}}
+#tabs a.cs{padding-left:26px;font-size:13.5px}
+</style>`);
 function tabsV3(){const c=cur(),a=(id,t)=>`<a href="#${id}" class="${c===id?'on':''}">${t}</a>`;
  const ro=id=>{const R=roleOf(id),T=TH[id]||[],open=c===id,sub=subOf[id]||'th',ex=(k,t)=>`<a href="#${id}" class="th ${open&&sub===k?'on':''}" data-sub2="${k}">${t}</a>`;
   return `<details class="rs" ${open?'open':''}><summary><a href="#${id}" class="${open?'on':''}">${esc(R.t)} <span class="sub">· ${esc(R.who)}</span><span class="dot ${roleState(R.id).final?'fin':''}"></span></a></summary>${T.map(t=>`<a href="#${id}" class="th ${open&&sub==='th'&&(thOf[id]||T[0].id)===t.id?'on':''}" data-th="${id}|${t.id}">${esc(t.t)}</a>`).join('')}${ex('res','Results vs model')}${ex('model','Model (Excel)')}</details>`};
- document.getElementById('tabs').innerHTML=`<div class="brand">Allegro<span>cockpit</span></div><div class="sec">Overview</div>${a('results','Results vs model')}${a('ceodash','CEO dashboard')}<div class="sec">Officers</div>${NAV_ROLES.map(ro).join('')}<div class="sec">Team</div>${a('exsim','ExSim decisions')}${a('dash','Team activity')}${a('overview','Update')}<button id="thm" class="small ghost">${document.documentElement.dataset.theme==='light'?'Dark mode':'Light mode'}</button>`}
-document.getElementById('tabs').addEventListener('click',e=>{const t=e.target.closest('[data-th],[data-sub2],#thm');if(!t)return;
+ document.getElementById('tabs').innerHTML=`<div class="brand">Allegro<span>cockpit</span></div><div class="sec">Overview</div>${a('results','Results vs model')}<details class="rs" ${c==='ceodash'?'open':''}><summary><a href="#ceodash" class="${c==='ceodash'?'on':''}">CEO dashboard</a></summary>${CEO_SUBS.map(([k,t])=>`<a href="#ceodash" class="th ${c==='ceodash'&&ceoSub===k?'on':''}" data-ceo="${k}">${t}</a>`).join('')}</details><div class="sec">Officers</div>${NAV_ROLES.map(ro).join('')}<div class="sec">Team</div>${a('exsim','ExSim decisions')}${a('dash','Team activity')}${a('overview','Update')}<button id="thm" class="small ghost">${document.documentElement.dataset.theme==='light'?'Dark mode':'Light mode'}</button>`}
+document.getElementById('tabs').addEventListener('click',e=>{const t=e.target.closest('[data-th],[data-sub2],[data-ceo],#thm');if(!t)return;
+ if(t.dataset.ceo){ceoSub=t.dataset.ceo;if(location.hash==='#ceodash'){e.preventDefault();render()}return}
  if(t.id==='thm'){const n=document.documentElement.dataset.theme==='light'?'dark':'light';document.documentElement.dataset.theme=n;try{localStorage.setItem('al_theme',n)}catch(_){}render();return}
  const id=t.getAttribute('href').slice(1);if(t.dataset.th){const [v,th]=t.dataset.th.split('|');thOf[v]=th;subOf[id]='th'}else subOf[id]=t.dataset.sub2;
  if(location.hash==='#'+id){e.preventDefault();render()}});
@@ -1393,6 +1545,8 @@ view.addEventListener('change',e=>{if(e.target.id==='ximp'&&e.target.files[0]){c
  if(e.target.id==='cbuf'){const b=Math.max(0,Math.min(100,+e.target.value||0))/100;put('ceo',{buf:b});syncBuf();render()}});
 addEventListener('hashchange',()=>{const k=location.hash.match(/^#k=([\w-]+)$/);if(k){try{localStorage.setItem('al_code',k[1])}catch(e){}location.replace(location.pathname);return}editing=null;if(!document.getElementById('app').hidden)render()});
 if(code&&me){document.getElementById('gname').value=me;start()}
+view.addEventListener('click',e=>{const q=e.target.closest('[data-tvaw],[data-qfn]');if(!q)return;if(q.dataset.tvaw)tvaWho=q.dataset.tvaw;else capFn=+q.dataset.qfn;render()});
+view.addEventListener('change',e=>{if(e.target.id==='qrun'){ceoRunSel=e.target.value;render()}else if(e.target.id==='qcp'){capPer=+e.target.value;render()}});
 }
 </script>
 </body>
