@@ -380,7 +380,23 @@ function svgCashP(p){const E_=window.AllegroEngine,k=p-7,cols=[...Array(9).keys(
  v.forEach((x,i)=>{if(!num(x))return;const bad=x<0||ln[i]>0,low=!bad&&num(fl[i])&&x<fl[i];g+=`<circle cx="${X(i)}" cy="${Y(x)}" r="${bad||low?7:5}" fill="${bad?'#DF4204':low?'#e8c468':'#8fb3c2'}" stroke="#191919" stroke-width="2"/><circle cx="${X(i)}" cy="${Y(x)}" r="16" fill="transparent"><title>P${p} ${lab[i]}: cash $${nf(x)}${num(fl[i])?' · floor $'+nf(fl[i]):''}${ln[i]>0?' · emergency loan $'+nf(ln[i]):''}</title></circle><text x="${X(i)}" y="${H-8}" text-anchor="middle">${lab[i]}</text>`});
  let im=0;v.forEach((x,i)=>{if(num(x)&&(!num(v[im])||x<v[im]))im=i});g+=`<text class="vl" x="${X(im)+12}" y="${Y(v[im])+(v[im]<0?20:-10)}" text-anchor="start">low ${kf(v[im])}</text>`;
  return `<p class="sub">P${p} is a projection from the officers' plans (CFO model, P7-P12 band).</p><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Cash by fortnight, period ${p}">${g}</svg>`}
-function svgCash12(){const E_=window.AllegroEngine,cols=[...Array(54).keys()].map(i=>E_.n2col(12+i));
+// Cash curve P7-P12 by fortnight (CFO model, Jugar rows 16-18): area under 0 = emergency loan, floor steps, t0 marks, known outflows, low point; sel = period to highlight
+function svgCashX(sel){const E_=window.AllegroEngine,cols=[...Array(54).keys()].map(i=>E_.n2col(12+i));
+ const v=PERS.flatMap(p=>cashSer(p)),fl=cols.map(c=>cv('finance','Jugar!'+c+'18')),ln=PERS.flatMap(p=>cashCols(p).map(c=>Math.max(0,fcv(56,c))));
+ if(!v.some(num))return '<p class="sub">No projection yet.</p>';
+ const ok=v.filter(num),W=1100,H=220,l=56,r=12,t=12,b=26,mn=Math.min(0,...ok),mx=Math.max(0,...ok),pad=(mx-mn)*.08||1,y0=mn-pad,y1=mx+pad;
+ const X=i=>l+i*(W-l-r)/53,Y=x=>t+(y1-x)*(H-t-b)/(y1-y0),sl=i=>'P'+(7+Math.floor(i/9))+' '+(i%9?'F'+(i%9):'t0');
+ let g='';for(let j=0;j<=2;j++){const val=y0+(y1-y0)*j/2;g+=`<text x="${l-6}" y="${Y(val)+4}" text-anchor="end">${kf(val)}</text>`}
+ for(let k=0;k<6;k++){if(k)g+=`<line x1="${X(k*9)}" x2="${X(k*9)}" y1="${t}" y2="${H-b}" stroke="#55636a" stroke-width="0.5"/>`;g+=`<text x="${X(k*9+4)}" y="${H-6}" text-anchor="middle" class="${7+k===sel?'vl':''}">P${7+k}</text>`}
+ g+=`<line x1="${l}" x2="${W-r}" y1="${Y(0)}" y2="${Y(0)}" stroke="#DF4204" stroke-width="1.2"/>`;
+ let d='';fl.forEach((f,i)=>{if(num(f))d+=(d?'L':'M')+X(i)+','+Y(f)});if(d)g+=`<path d="${d}" fill="none" stroke="#d9a441" stroke-width="1" stroke-dasharray="3 3"/>`;
+ g+=`<polyline points="${v.map((x,i)=>num(x)?X(i)+','+Y(x):'').filter(Boolean).join(' ')}" fill="none" stroke="#8fb3c2" stroke-width="2" stroke-linejoin="round"/>`;
+ v.forEach((x,i)=>{if(num(x))g+=`<rect x="${X(i)-8}" y="${t}" width="16" height="${H-t-b}" fill="transparent"><title>${sl(i)}: cash ${kf(x)}${num(fl[i])?' · floor '+kf(fl[i]):''}${ln[i]>0?' · emergency loan '+kf(ln[i]):''}</title></rect>`});
+ let im=-1;v.forEach((x,i)=>{if(num(x)&&(im<0||x<v[im]))im=i});
+ if(im>=0)g+=`<circle cx="${X(im)}" cy="${Y(v[im])}" r="4" fill="${v[im]<0?'#DF4204':'#8fb3c2'}"/><text class="vl" x="${X(im)+(im>40?-8:8)}" y="${Y(v[im])+(v[im]<0?16:-8)}" text-anchor="${im>40?'end':'start'}">low ${kf(v[im])} · ${sl(im)}</text>`;
+ return `<div class="lg"><span style="--c:#8fb3c2">Cash</span><span style="--c:#d9a441">Safety floor</span><span style="--c:#DF4204">0 = emergency loan below</span></div><svg viewBox="0 0 ${W} ${H}" style="max-height:220px" role="img" aria-label="Cash by fortnight P7 to P12">${g}</svg>`}
+function svgCash12(){return svgCashX(0)}
+function svgCash12Old(){const E_=window.AllegroEngine,cols=[...Array(54).keys()].map(i=>E_.n2col(12+i));
  const v=cols.map(c=>cv('finance','Jugar!'+c+'17')),fl=cols.map(c=>cv('finance','Jugar!'+c+'18')),ln=cols.map(c=>cv('finance','Jugar!'+c+'16')||0);
  if(!v.some(num))return '<p class="sub">The CFO model has no P8-P12 projection yet.</p>';
  const ok=[...v,...fl].filter(num),W=1100,H=260,l=62,r=14,t=18,b=34,mn=Math.min(0,...ok),mx=Math.max(0,...ok),pad=(mx-mn)*.08||1,y0=mn-pad,y1=mx+pad;
@@ -1057,8 +1073,9 @@ S_.em=(P)=>{const it=[['Electricity','G17'],['Parts','G24'],['Improvements','G41
 S_.lev=(P)=>`<table class="lk"><thead><tr><th>Lever (cheapest first)</th><th>Cost</th><th>Effect</th></tr></thead><tbody><tr><td>Green electricity</td><td>≈ 30 $/t avoided, ~2.5 k$/period for −15%</td><td>electricity ≈ 30-35% of intensity</td></tr><tr><td>Train instead of truck</td><td>cheaper</td><td>−3.7 kg per unit shipped</td></tr><tr><td>Trees</td><td>6.25 $/tree + 0.21 $/period</td><td>4.2 kg/period per tree</td></tr><tr><td>Solar panels</td><td>420 $/panel upfront</td><td>106 kg/period per panel</td></tr><tr><td>CO2 credits</td><td>${fu(cv('cpo_cso','CSO_Abatement!B12'),'')} $/t (price on ExSim)</td><td>1 t per credit</td></tr><tr><td>Product features</td><td>~280 k$ per % of CO2</td><td>worst lever</td></tr></tbody></table>`+tiles([tl('ESG cash P'+P,kf(-(rowP(19,P)+rowP(31,P)))),tl('Gap still to abate (P7)',nf(cv('cpo_cso','Dashboard!E16')||0)+' kg')]);
 S_.traj=(P)=>{const i7=cv('cpo_cso','Dashboard!E9'),tg=cv('cpo_cso','Dashboard!E10');const T={6:29.93,9:25.4,12:21.6},tgt=PERS.map(p=>p===7&&num(tg)?tg:T[p]?T[p]:29.93*Math.pow(21.6/29.93,(p-6)/6));
  return tiles([tl('CO2 per unit P7',fu(i7,'')+' kg'),tl('Target P9 / P12','< 25.4 / < 21.6 kg','Board: −15% a year')])+card('',vChart(PERS.map(p=>'P'+p),[{n:'Model (P7)',v:PERS.map(p=>p===7?i7:null)}],{title:'CO2 per unit produced (kg)',lines:[{n:'Board target path',v:tgt,c:'#df4204',d:1}]}))};
-S_.cash=(P)=>{const s=cashSer(P),c0=cashPer;cashPer=0;const ch=P===curP()?svgCash():svgCashP(P);cashPer=c0;
- return tiles([tl('Lowest cash P'+P,kf(Math.min(...s)),'',Math.min(...s)<0?'r':'g'),tl('Emergency loans P'+P,kf(emLoan(P)),'',emLoan(P)>.5?'r':'g'),tl('Cash at end of P'+P,kf(s[8]))])+card('Cash through P'+P,ch)};
+S_.cash=(P)=>{const s=cashSer(P),c0=cashPer;cashPer=0;const ch=P===curP()?svgCash():svgCashP(P);cashPer=c0;const all=PERS.map(p=>minCash(p)),wp=PERS[all.indexOf(Math.min(...all))],el=s8(PERS.map(emLoan));
+ return tiles([tl('Lowest cash P'+P,kf(Math.min(...s)),'',Math.min(...s)<0?'r':'g'),tl('Emergency loans P'+P,kf(emLoan(P)),'',emLoan(P)>.5?'r':'g'),tl('Lowest cash P7-P12',kf(Math.min(...all)),'in P'+wp,Math.min(...all)<0?'r':'g'),tl('Emergency loans P7-P12',kf(el),'',el>.5?'r':'g')])
+ +card('Cash P7 → P12',svgCashX(P))};
 // ---- bottleneck: which plant and which section limits output, per fortnight (overtime raises the capacity of the sections set to Y) ----
 const otUp=()=>{const v=cv('coo','Assumptions!B7');return num(v)&&v>0?(v>1?v:1+v):1.2};
 function bnF(P,z){const C=capOf(P,z),rows=prodRows(z),tg=targetOf(P,z),u=otUp();
