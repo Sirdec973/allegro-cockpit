@@ -196,7 +196,7 @@ const LINKS=[
  {id:'L39',from:'cmo',to:'cpo',l:'Product improvements active (CO2 per unit)',src:'marketing|Innovation!C3:C16',dst:'cpo_cso|CSO_Emissions!B27:B40'},
  {id:'L40',from:'cpo',to:'cfo',l:'Social benefits (days off, training, health & safety, union reps, hours cut, profit sharing, health insurance)',src:'cpo_cso|CPO_Benefits!B12:B18',dst:'finance|Dec_People!F3:F9',
   fn:([days,train,hs,ins,union,hours,profit])=>{const pc=v=>typeof v==='number'?Math.round(v*10000)/100:(v||0),n=v=>typeof v==='number'?v:(v||0);return [n(days),pc(train),pc(hs),n(union),n(hours),pc(profit),pc(ins)]}},
- {id:'L41',from:'cpo',to:'cfo',l:'CO2 credit prices by commitment (CFO file had 0)',src:'cpo_cso|Parameters!B126:B128',dst:'finance|Supuestos!C12:C14'},
+ {id:'L41',from:'cpo',to:'cfo',l:'CO2 credit prices by commitment (CFO file had 0)',src:'cpo_cso|Parameters!B126:B128',dst:'finance|Supuestos!C24:C26'},
  {id:'L42',from:'cpo',to:'coo',l:'Productivity factor (Worker Balance report), used only where the COO left it empty',src:'cpo_cso|CPO_Workforce!B50:C50',dst:'coo|Assumptions!I39:I40',ifEmpty:1},
  {id:'L43',from:'cmo',to:'cpo',l:'Salespeople, total headcount',src:'marketing|Scenario 1 Expand!S3:S7',dst:'cpo_cso|CPO_Workforce!B60',kind:'sum'}];
 // helpers for links that reshape data
@@ -351,7 +351,7 @@ function oblList(){const o=roleState('ceo').obl;return Array.isArray(o)?o:OBL_DE
 function curP(){const v=cv('finance','Dec_EXSIM!B5');return num(v)?v:7}
 // reserve to hold at the end of this period: each obligation saved evenly over the periods before it falls due, + buffer
 function reserveNeed(){const P=curP(),b=cashBuf();return oblList().filter(o=>o.p>P&&num(o.a)&&o.a>0).map(o=>({...o,n:o.p-P,share:(1+b)*o.a/(o.p-P)}))}
-function nextT0(){const g=r=>{const v=cv('finance','Flujo_caja!C'+r);return num(v)&&v<0?-v:0};const tax=cv('finance','PyG!C37');
+function nextT0(){const g=r=>{const v=cv('finance','Flujo_caja!C'+r);return num(v)&&v<0?-v:0};const tax=cv('finance','PyG!C39');
  return [['Warehouse rent',g(13)],['Mortgage & emergency-loan interest',g(12)],['Parts order',g(14)],['Tax on this period\'s profit',num(tax)&&tax>0?tax:0]]}
 function cashFloor(){const pay=payments(),b=cashBuf();const n0=nextT0().reduce((t,x)=>t+x[1],0);return pay.map((x,i)=>(1+b)*(i<pay.length-1?pay[i+1]:n0))}
 function svgCash(){const L=['C','D','E','F','G','H','I','J','K'],lab=L.map(c=>cv('finance','Flujo_caja!'+c+'4')||''),v=L.map(c=>cv('finance','Flujo_caja!'+c+'55')),loan=L.map(c=>cv('finance','Flujo_caja!'+c+'56')||0);
@@ -380,7 +380,7 @@ function svgRegions(){const R=[['Center',42],['West',56],['North',70],['East',84
  if(!R.length)return '<p class="sub">No sales data.</p>';const W=560,rh=44,l=64,r=100,H=R.length*rh+6,mx=Math.max(...R.map(x=>Math.max(x.d,x.s)))||1,X=x=>l+x*(W-l-r)/mx;
  let g='';R.forEach((x,i)=>{const y=4+i*rh,e=X(Math.max(x.d,x.s))+8;g+=`<text x="${l-8}" y="${y+21}" text-anchor="end">${x.n}</text><rect x="${l}" y="${y+4}" width="${Math.max(2,X(x.d)-l)}" height="26" rx="4" fill="#474747"><title>${x.n} demand ${nf(x.d)}</title></rect><rect x="${l}" y="${y+9}" width="${Math.max(2,X(x.s)-l)}" height="16" rx="4" fill="#338ced"><title>${x.n} sold ${nf(x.s)} of ${nf(x.d)}</title></rect><text class="vl" x="${e}" y="${y+18}">${nf(x.s)}</text>${x.lo>0?`<text x="${e}" y="${y+34}" style="fill:#eb6263;font-size:12px">${nf(x.lo)} lost</text>`:''}`});
  return `<div class="lg"><span style="--c:#474747">Demand (CMO)</span><span style="--c:#338ced">Sold</span></div><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Demand vs units sold by region">${g}</svg>`}
-function svgPL(){const sales=cv('finance','PyG!C8'),cogs=cv('finance','PyG!C9'),eb=cv('finance','PyG!C26'),np=cv('finance','PyG!C38');if(!num(sales))return '<p class="sub">No P&amp;L data.</p>';
+function svgPL(){const sales=cv('finance','PyG!C8'),cogs=cv('finance','PyG!C9'),eb=cv('finance','PyG!C27'),np=cv('finance','PyG!C40');if(!num(sales))return '<p class="sub">No P&amp;L data.</p>';
  const it=[['Net sales',sales,'#338ced'],['Cost of goods',cogs,'#9c9c9c'],['Other operating costs',sales-cogs-eb,'#9c9c9c'],['EBITDA',eb,eb>=0?'#0aac23':'#dc3c3d'],['Net profit',np,np>=0?'#0aac23':'#dc3c3d']];
  const W=560,rh=40,l=160,r=70,H=it.length*rh+6,mx=Math.max(...it.map(x=>Math.abs(x[1]||0)))||1,X=x=>Math.max(2,Math.abs(x||0)*(W-l-r)/mx);
  let g='';it.forEach(([n,v,c],i)=>{const y=4+i*rh,cost=i===1||i===2;g+=`<text x="${l-10}" y="${y+22}" text-anchor="end" ${i>2?'class="vl"':''}>${n}</text><rect x="${l}" y="${y+7}" width="${X(v)}" height="22" rx="4" fill="${c}"><title>${n}: $${nf(v||0)}</title></rect><text class="vl" x="${l+X(v)+8}" y="${y+22}">${cost?'−':''}${kf(v||0)}</text>`});
