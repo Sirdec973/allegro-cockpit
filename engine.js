@@ -60,9 +60,12 @@
         if (colIdx.some(i => i < 0)) return m;
         let c0 = T.c0, c1 = T.c0 + T.cols.length - 1;
         if (colIdx.length) { c0 = T.c0 + colIdx[0]; c1 = T.c0 + colIdx[colIdx.length - 1]; }
-        let r0 = T.r0 + 1, r1 = T.r1; // data rows (0-based); header at T.r0
+        // totals row: from the export (tr) or, for older exports, a last row labelled Total
+        const tr = T.tr != null ? T.tr : (/^totals?$/i.test(String(((model.sheets[T.sheet] || [])[T.r1] || [])[T.c0] ?? '').trim()) ? 1 : 0);
+        let r0 = T.r0 + 1, r1 = T.r1 - tr; // data rows (0-based); header at T.r0
         if (spec === '#Headers') { if (colIdx.length === 1) return `"${cols[0]}"`; r0 = r1 = T.r0; }
-        else if (spec === '#All') r0 = T.r0;
+        else if (spec === '#Totals') { if (!tr) return m; r0 = r1 = T.r1; }
+        else if (spec === '#All') { r0 = T.r0; r1 = T.r1; }
         else if (spec === '#This Row') { if (row == null) return m; r0 = r1 = row; }
         const sh = T.sheet === sheet && spec === '#This Row' ? '' : `'${T.sheet}'!`;
         const a = `$${n2col(c0)}$${r0 + 1}`, b = `$${n2col(c1)}$${r1 + 1}`;
