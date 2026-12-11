@@ -5,13 +5,17 @@
   const { HyperFormula, FunctionPlugin, FunctionArgumentType } = HFlib;
   class Extra extends FunctionPlugin {
     N(ast, st) { return this.runFunction(ast.args, st, this.metadata('N'), v => typeof v === 'number' ? v : (v === true ? 1 : 0)); }
+    FMTK(ast, st) { return this.runFunction(ast.args, st, this.metadata('FMTK'), (x, d, pre) => (x < 0 ? '-' : '') + pre + Math.abs(x).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d })); }
+    VALUE(ast, st) { return this.runFunction(ast.args, st, this.metadata('VALUE'), v => { if (typeof v === 'number') return v; const n = Number(String(v ?? '').trim().replace(/,/g, '')); return isNaN(n) ? 0 : n; }); }
     CONCAT(ast, st) { return this.runFunction(ast.args, st, this.metadata('CONCAT'), (...a) => a.map(x => x == null || typeof x === 'symbol' ? '' : String(x)).join('')); }
   }
   Extra.implementedFunctions = {
     N: { method: 'N', parameters: [{ argumentType: FunctionArgumentType.SCALAR }] },
     CONCAT: { method: 'CONCAT', parameters: [{ argumentType: FunctionArgumentType.SCALAR }], repeatLastArgs: 1 },
+    FMTK: { method: 'FMTK', parameters: [{ argumentType: FunctionArgumentType.NUMBER }, { argumentType: FunctionArgumentType.NUMBER }, { argumentType: FunctionArgumentType.STRING }] },
+    VALUE: { method: 'VALUE', parameters: [{ argumentType: FunctionArgumentType.SCALAR }] },
   };
-  try { HyperFormula.registerFunctionPlugin(Extra, { enGB: { N: 'N', CONCAT: 'CONCAT' } }); } catch (e) { /* already registered */ }
+  try { HyperFormula.registerFunctionPlugin(Extra, { enGB: { N: 'N', CONCAT: 'CONCAT', VALUE: 'VALUE', FMTK: 'FMTK' } }); } catch (e) { /* already registered */ }
 
   const col2n = s => s.replace(/\$/g, '').split('').reduce((a, ch) => a * 26 + ch.charCodeAt(0) - 64, 0) - 1;
   const n2col = n => { let s = ''; n++; while (n) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
@@ -80,6 +84,8 @@
         p = p.replace(/\bTRUE\b(?!\()/g, 'TRUE()').replace(/\bFALSE\b(?!\()/g, 'FALSE()');
         return p;
       });
+      f = rewriteCalls(f, 'TEXT', a => { const m = a.length === 2 && /^"(\$?)#,##0(?:\.(0+))?"$/.exec(a[1].trim()); return m ? `FMTK(${a[0]},${m[2] ? m[2].length : 0},"${m[1]}")` : null; });
+      f = rewriteCalls(f, 'TEXT', a => { const m = a.length === 2 && /^"([^"]*)%"$/.exec(a[1].trim()); return m ? `(TEXT((${a[0]})*100,"${m[1]}")&"%")` : null; });
       f = rewriteCalls(f, 'INDEX', a => a.length === 2 && oneRow(a[0]) ? `INDEX(${a[0]},1,${a[1]})` : null);
       f = rewriteCalls(f, 'VLOOKUP', a => a.length === 3 ? `IFERROR(VLOOKUP(${a.join(',')},FALSE()),VLOOKUP(${a.join(',')},TRUE()))` : null);
       f = rewriteCalls(f, 'HLOOKUP', a => a.length === 3 ? `IFERROR(HLOOKUP(${a.join(',')},FALSE()),HLOOKUP(${a.join(',')},TRUE()))` : null);
