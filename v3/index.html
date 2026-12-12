@@ -5,7 +5,7 @@
 (async()=>{let code='';try{code=localStorage.getItem('al_code')||''}catch(e){}
 const hk=location.hash.match(/^#k=([\w-]+)$/);if(hk){code=hk[1];try{localStorage.setItem('al_code',code)}catch(e){}history.replaceState(null,'',location.pathname)}
 const box=document.getElementById('box'),msg=document.getElementById('msg'),err=document.getElementById('err');
-async function open(c){msg.textContent='Opening…';const r=await fetch('app.bin?v=mxka74d0',{cache:'no-cache'});const b=new Uint8Array(await r.arrayBuffer()),salt=b.slice(0,16),iv=b.slice(16,28),ct=b.slice(28);
+async function open(c){msg.textContent='Opening…';const r=await fetch('app.bin?v=mxkai8k9',{cache:'no-cache'});const b=new Uint8Array(await r.arrayBuffer()),salt=b.slice(0,16),iv=b.slice(16,28),ct=b.slice(28);
  const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(c),'PBKDF2',false,['deriveKey']);
  const key=await crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:150000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['decrypt']);
  const gz=await crypto.subtle.decrypt({name:'AES-GCM',iv},key,ct);const A=JSON.parse(await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
