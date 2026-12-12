@@ -1,0 +1,16 @@
+<!doctype html><html lang=en><head><meta charset=utf-8><meta name=viewport content="width=device-width"><title>Allegro cockpit v3</title><meta name=robots content=noindex>
+<style>body{margin:0;background:#262626;color:#e8e8e8;font:13px/1.4 -apple-system,Segoe UI,Helvetica,Arial,sans-serif}.gate{max-width:380px;margin:120px auto;background:#191919;padding:24px;border-radius:10px}.gate input{width:100%;box-sizing:border-box;margin:8px 0;padding:6px;background:#222;border:1px solid #555;color:#eee;border-radius:5px}.gate button{padding:6px 14px;background:#e3a52b;border:0;border-radius:5px;font-weight:700;cursor:pointer}.err{color:#f0524f;margin-top:6px}</style></head>
+<body><div id=app><div class=gate id=gate><b style="font-size:16px">Allegro cockpit v3</b><div id=msg style="margin-top:8px;color:#999">Opening…</div><div id=box hidden><input id=code placeholder="team code"><button id=go>Open</button></div><div class=err id=err></div></div></div>
+<script>
+(async()=>{let code='';try{code=localStorage.getItem('al_code')||''}catch(e){}
+const hk=location.hash.match(/^#k=([\w-]+)$/);if(hk){code=hk[1];try{localStorage.setItem('al_code',code)}catch(e){}history.replaceState(null,'',location.pathname)}
+const box=document.getElementById('box'),msg=document.getElementById('msg'),err=document.getElementById('err');
+async function open(c){msg.textContent='Opening…';const r=await fetch('app.bin?v=mxjwgl80',{cache:'no-cache'});const b=new Uint8Array(await r.arrayBuffer()),salt=b.slice(0,16),iv=b.slice(16,28),ct=b.slice(28);
+ const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(c),'PBKDF2',false,['deriveKey']);
+ const key=await crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:150000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['decrypt']);
+ const gz=await crypto.subtle.decrypt({name:'AES-GCM',iv},key,ct);const A=JSON.parse(await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
+ const st=document.createElement('style');st.textContent=A.css;document.head.appendChild(st);const sc=document.createElement('script');sc.textContent=A.js+'\nboot('+JSON.stringify(c)+');';document.body.appendChild(sc)}
+async function tryOpen(c){try{await open(c);try{localStorage.setItem('al_code',c)}catch(e){}}catch(e){err.textContent='Wrong team code: open the link shared by Cédric.';msg.textContent='';box.hidden=false;try{localStorage.removeItem('al_code')}catch(x){}}}
+document.getElementById('go').onclick=()=>tryOpen(document.getElementById('code').value.trim());
+if(code)tryOpen(code);else{msg.textContent='';box.hidden=false}})();
+</script></body></html>
